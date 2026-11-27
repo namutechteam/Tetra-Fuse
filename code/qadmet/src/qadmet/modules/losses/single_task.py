@@ -1,14 +1,14 @@
-"""Single-task loss — STL 학습용 thin wrapper.
+"""Single-task loss — thin wrapper for STL training.
 
-옛 STL 코드 (``run_stl_dmpnn_rdkit.py``, ``run_stl_molformer_lora.py``,
-``run_stl_unimol2_lora.py``) 는 task 별 ``F.binary_cross_entropy_with_logits``
-또는 ``F.mse_loss`` 를 직접 호출했다. 본 모듈은 그 동작을 ``LOSSES`` registry
-항목 ``"single_task"`` 로 편입시켜 STL runner 가 ``LossSpec(type="single_task")``
-하나만 보고 동일하게 빌드할 수 있게 한다.
+The legacy STL code (``run_stl_dmpnn_rdkit.py``, ``run_stl_molformer_lora.py``,
+``run_stl_unimol2_lora.py``) called ``F.binary_cross_entropy_with_logits`` or
+``F.mse_loss`` directly per task. This module folds that behavior into the ``LOSSES``
+registry entry ``"single_task"``, so STL runners can build the same loss from a single
+``LossSpec(type="single_task")``.
 
 Why:
-    MTL Kendall/Mixed loss 와 동일한 ``MultitaskLitModule`` 인터페이스를 STL 에서도
-    사용한다. n_tasks=1 강제 + NaN-safe mask + sample_weights 지원.
+    The STL path uses the same ``MultitaskLitModule`` interface as the MTL Kendall/mixed loss.
+    Enforces n_tasks=1, NaN-safe masking, and sample_weights support.
 """
 
 from __future__ import annotations
@@ -20,16 +20,16 @@ from .registry import LOSSES, PER_TASK_LOSSES
 
 @LOSSES.register("single_task")
 class SingleTaskLoss(nn.Module):
-    """단일 task 학습용 thin loss wrapper.
+    """Thin loss wrapper for single-task learning.
 
     Args:
         task_type: ``"regression"`` | ``"classification"``.
-        classification: PER_TASK_LOSSES clf 키 (기본 ``"bce_with_logits"``).
-        regression: PER_TASK_LOSSES reg 키 (기본 ``"masked_mse"`` — 옛 STL MSE 동등).
+        classification: PER_TASK_LOSSES key for classification (default ``"bce_with_logits"``).
+        regression: PER_TASK_LOSSES key for regression (default ``"masked_mse"`` — equivalent to the legacy STL MSE).
 
     Forward:
-        preds (B, 1): regression 은 scaled space, classification 은 logits.
-        targets (B, 1): NaN 가능 — finite mask 자동 적용.
+        preds (B, 1): scaled space for regression, logits for classification.
+        targets (B, 1): NaN allowed — finite mask is applied automatically.
         sample_weights (B,) | None.
         Returns: scalar mean loss.
     """
@@ -43,13 +43,13 @@ class SingleTaskLoss(nn.Module):
         super().__init__()
         if task_type not in ("regression", "classification"):
             raise ValueError(
-                f"task_type 은 'regression' 또는 'classification': {task_type!r}"
+                f"task_type must be 'regression' or 'classification': {task_type!r}"
             )
         self.task_type = task_type
         self.classification_key = classification
         self.regression_key = regression
         self._fn_key = regression if task_type == "regression" else classification
-        # 등록 누락 빠른 fail.
+        # fail fast if the registration is missing.
         _ = PER_TASK_LOSSES.get(self._fn_key)
 
     def forward(
@@ -64,7 +64,7 @@ class SingleTaskLoss(nn.Module):
             )
         if preds.size(1) != 1:
             raise ValueError(
-                f"single_task 는 n_tasks=1 만 지원 (받음: {preds.size(1)})"
+                f"single_task supports only n_tasks=1 (received: {preds.size(1)})"
             )
         fn = PER_TASK_LOSSES.get(self._fn_key)
         per_elem = fn(preds, targets)  # (B, 1), reduction=none

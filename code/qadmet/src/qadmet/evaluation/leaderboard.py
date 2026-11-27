@@ -1,17 +1,17 @@
-"""TDC ADMET 웹 리더보드 스크레이프 + 24h 캐시.
+"""Scrapes the TDC ADMET web leaderboard, with a 24h cache.
 
-옛 ``compare_leaderboard.py:62-153`` 의 fetch_leaderboard 를 패키지 안으로 이동.
-사용자 환경에서 인터넷이 없으면 cache 만으로도 동작 (또는 빈 dict 반환).
+Moved ``fetch_leaderboard`` from the legacy ``compare_leaderboard.py:62-153`` into the package.
+Without internet access, runs from the cache alone (or returns an empty dict).
 
 Why:
-    sys.modules 에 requests/bs4/numpy/pandas 를 import-time 으로 끌고 들어가지
-    않도록 모든 의존을 함수 내부 lazy import. evaluation 패키지를 가져온다고
-    requests 가 sys.modules 에 자동 등록되면 안 됨 (다른 lazy invariant 와 동일).
+    Keeps requests/bs4/numpy/pandas out of sys.modules at import time, so all dependencies are
+    imported lazily inside functions. Importing the evaluation package must not
+    register requests in sys.modules (same as the other lazy invariants).
 
 Note:
-    리더보드는 TDC 의 정적 웹페이지 구조에 의존. TDC 가 페이지를 바꾸면 본
-    파서가 깨질 수 있다 — 그 때는 ``fetch_leaderboard`` 가 빈 dict 를 반환할
-    뿐 실험 결과 자체에는 영향이 없도록 호출자는 graceful 처리한다.
+    The leaderboard depends on TDC's static web page structure. If TDC changes its pages, this
+    parser may break. In that case ``fetch_leaderboard`` returns an empty dict, which only
+    affects the leaderboard comparison; callers handle it gracefully so experiment results are unaffected.
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-# DATASET → TDC 페이지 슬러그. 옛 compare_leaderboard.py 의 매핑 그대로.
+# DATASET -> TDC page slug. Same mapping as the legacy compare_leaderboard.py.
 DATASET_URLS: dict[str, str] = {
     "Caco2_Wang": "01caco2",
     "HIA_Hou": "02hia",
@@ -55,7 +55,7 @@ DEFAULT_CACHE_TTL_SEC = 86400  # 24h
 
 
 def default_cache_path() -> Path:
-    """``QADMET_LEADERBOARD_CACHE`` env 우선, 없으면 artifacts 옆 숨김 파일."""
+    """``QADMET_LEADERBOARD_CACHE`` env var takes precedence; otherwise a hidden file next to the artifacts."""
     env = os.environ.get("QADMET_LEADERBOARD_CACHE")
     if env:
         return Path(env).resolve()
@@ -65,12 +65,12 @@ def default_cache_path() -> Path:
 
 
 def _parse_leaderboard_page(url: str) -> tuple[dict[str, dict[str, float]], str, str]:
-    """한 데이터셋 페이지를 파싱.
+    """Parse one dataset page.
 
     Returns:
-        (models_dict, metric_name, direction). models_dict 는
+        (models_dict, metric_name, direction). models_dict is
         ``{model_name: {"score": float, "std": float}}``.
-        파싱 실패 시 (``{}, "", "")`` 반환.
+        On parse failure, returns (``{}, "", "")``.
     """
     import requests
     from bs4 import BeautifulSoup
@@ -122,18 +122,18 @@ def fetch_leaderboard(
     cache_ttl_sec: int = DEFAULT_CACHE_TTL_SEC,
     sleep_sec: float = 0.3,
 ) -> dict[str, dict[str, Any]]:
-    """TDC 웹사이트에서 ADMET 리더보드를 파싱.
+    """Parse the ADMET leaderboard from the TDC website.
 
     Args:
-        datasets: 가져올 데이터셋 이름 (DATASET_URLS 키). None 이면 전체 22.
-        use_cache: True 면 캐시 TTL 안이면 네트워크 호출 안 함.
-        cache_path: 캐시 JSON 경로 (None 이면 default_cache_path).
-        cache_ttl_sec: 캐시 유효 기간.
-        sleep_sec: 페이지 사이 sleep (rate-limit 보호).
+        datasets: dataset names to fetch (DATASET_URLS keys). If None, all 22.
+        use_cache: if True and the cache is within its TTL, no network calls are made.
+        cache_path: cache JSON path (if None, default_cache_path).
+        cache_ttl_sec: cache validity period.
+        sleep_sec: sleep between pages (rate-limit protection).
 
     Returns:
         ``{dataset_name: {"metric": str, "direction": str, "models": {model: {...}}}}``.
-        네트워크 실패가 발생한 데이터셋은 스킵.
+        Datasets with network failures are skipped.
     """
     cache_path = cache_path or default_cache_path()
     if use_cache and cache_path.exists():
@@ -164,7 +164,7 @@ def fetch_leaderboard(
                 "direction": direction,
                 "models": models,
             }
-        except Exception:  # noqa: BLE001  — 네트워크/파싱 실패는 데이터셋 단위로 스킵.
+        except Exception:  # noqa: BLE001  — network/parse failures skip the dataset.
             continue
         if sleep_sec > 0:
             time.sleep(sleep_sec)
@@ -175,15 +175,15 @@ def fetch_leaderboard(
 
 
 def get_rank(models: dict[str, dict[str, float]], score: float, direction: str) -> tuple[int, int]:
-    """리더보드에서 점수의 예상 순위 (1-indexed) + 전체 모델 수.
+    """Expected rank (1-indexed) of a score on the leaderboard, plus the total number of models.
 
     Args:
         models: ``{model_name: {"score": float, "std": float}}``.
-        score: 우리 모델 점수.
-        direction: ``"lower"`` (mae 등 작을수록 좋음) | ``"higher"``.
+        score: our model's score.
+        direction: ``"lower"`` (lower is better, e.g. mae) | ``"higher"``.
 
     Returns:
-        (rank, total). 동률은 본인보다 명백히 좋은 모델 수 + 1 로 정의.
+        (rank, total). Ties are defined as 1 + the number of models clearly better than ours.
     """
     scores = [m["score"] for m in models.values()]
     n_total = len(scores)
@@ -195,24 +195,24 @@ def get_rank(models: dict[str, dict[str, float]], score: float, direction: str) 
 
 
 def compare_to_leaderboard(
-    metric_df,  # pandas.DataFrame; lazy 위해 type annotation 만 문자열.
+    metric_df,  # pandas.DataFrame; only the type annotation is a string, for lazy import.
     *,
     methods: list[str] | None = None,
     use_cache: bool = True,
     cache_path: Path | None = None,
 ):
-    """target metric DataFrame 의 각 task 에 대해 리더보드 순위·비교 모델 점수를
-    합친 DataFrame 을 반환.
+    """For each task in the target metric DataFrame, return a DataFrame that combines
+    the leaderboard rank and comparison model scores.
 
     Args:
-        metric_df: ``per_task_metric_df`` 출력 (또는 동일 컬럼 모양).
-        methods: 비교할 leaderboard model 이름 (예: ``["Chemprop", "MapLight + GNN"]``).
-            ``"Top"`` 이라는 특수 키는 각 task 의 1 위 모델 + 점수.
-        use_cache / cache_path: ``fetch_leaderboard`` 와 동일.
+        metric_df: ``per_task_metric_df`` output (or the same column layout).
+        methods: leaderboard model names to compare (e.g. ``["Chemprop", "MapLight + GNN"]``).
+            The special key ``"Top"`` gives the rank-1 model and its score for each task.
+        use_cache / cache_path: same as ``fetch_leaderboard``.
 
     Returns:
         ``[dataset, metric, ours, ours_std, rank, n_total, *method_score_cols]``
-        DataFrame. 리더보드 데이터가 없는 task 는 rank/methods 가 NaN.
+        DataFrame. Tasks without leaderboard data have NaN rank/methods.
     """
     import pandas as pd
 

@@ -1,24 +1,24 @@
 """AdapterGNNBlock — paper-faithful AdapterGNN (Li et al., AAAI'24).
 
-논문 Eq. (7):
+Paper Eq. (7):
     A(x) = BN(W_up(ReLU(W_down(x))))
 
-본 구현은 학습 가능한 scalar ``s`` (=γ, init=0) 를 추가로 곱해서 반환:
+This implementation additionally multiplies by a learnable scalar ``s`` (=γ, init=0) on return:
 
     forward(x) = s · BN(W_up(ReLU(W_down(x))))
 
-즉 **internal residual 없음**. 논문 Eq. (8) 의 parallel branch 합산:
+That is, there is **no internal residual**. The parallel-branch sum of paper Eq. (8):
 
     h_l = BN(MLP(MP(x_l))) + s1·A1(x_l) + s2·A2(MP(x_l))
 
-은 backbone 측 forward 에서 frozen 경로 + 두 어댑터 출력을 element-wise 더해
-구현. 어댑터는 ``s·A(x)`` (= delta) 만 반환하고 residual 합산은 caller 가 함.
+is implemented in the backbone's forward by element-wise adding the frozen path and the two
+adapter outputs. The adapter returns only ``s·A(x)`` (= delta), and the caller performs the residual sum.
 
-설계 포인트:
-    - BN1d(d) — 논문: graph over-smoothing 완화에 BN 유리 (LN 대비).
-    - ``s`` (=γ, learnable scalar, init=0) — 학습 초기에 backbone-only 분포 보존,
-      task knowledge 비율을 모델이 동적으로 게이팅 (catastrophic forgetting 완화).
-    - ``up.weight`` zero-init 은 사용 안 함 (γ=0 만으로 초기 출력 0 이 보장됨).
+Design points:
+    - BN1d(d) — per the paper, BN is preferable to LN for mitigating graph over-smoothing.
+    - ``s`` (=γ, learnable scalar, init=0) — preserves the backbone-only distribution early in training,
+      and lets the model gate the task-knowledge ratio dynamically (mitigates catastrophic forgetting).
+    - The ``up.weight`` zero-init is not used (initial output 0 is guaranteed by γ=0 alone).
 """
 
 from __future__ import annotations
@@ -32,8 +32,8 @@ class AdapterGNNBlock(nn.Module):
 
     Args:
         d: input/output feature dim (frozen backbone hidden dim).
-        r: bottleneck dim (보통 d 보다 훨씬 작음).
-        dropout: BN+scale 직후의 dropout 확률.
+        r: bottleneck dim (usually much smaller than d).
+        dropout: Dropout probability applied right after BN+scale.
 
     Attributes:
         d, r, gamma (learnable scalar ``s``, init=0).
@@ -55,11 +55,11 @@ class AdapterGNNBlock(nn.Module):
         """Compute ``s · BN(W_up(ReLU(W_down(x))))`` (NO residual added).
 
         Args:
-            x: ``(*, d)`` — 마지막 축이 ``d`` 인 임의 shape. ``BatchNorm1d`` 호환을 위해
-                내부에서 ``(N, d)`` 로 reshape 후 결과를 원형 복원.
+            x: ``(*, d)`` — any shape whose last axis is ``d``. For ``BatchNorm1d`` compatibility,
+                it is reshaped internally to ``(N, d)`` and then restored to the original shape.
 
         Returns:
-            ``s · A(x)`` (same shape as ``x``). caller 가 frozen path 와 element-wise 합산.
+            ``s · A(x)`` (same shape as ``x``). The caller sums it element-wise with the frozen path.
         """
         orig_shape = x.shape
         if x.dim() != 2:

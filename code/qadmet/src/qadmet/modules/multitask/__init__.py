@@ -1,13 +1,12 @@
-"""multitask Lightning 모듈.
+"""multitask Lightning module.
 
-Spec(``BackboneSpec + FusionSpec + HeadSpec + LossSpec``) → ``LightningModule`` 조립.
-``lightning`` 은 import 시 비교적 무겁기 때문에 본 sub-package 는 ``qadmet.modules``
-의 ``__init__`` 에서는 import 하지 않는다 — 등록할 registry 가 없어 import-time
-부작용도 없다. 사용 측에서 명시적으로::
+Assembles Spec(``BackboneSpec + FusionSpec + HeadSpec + LossSpec``) → ``LightningModule``.
+Because ``lightning`` is relatively heavy at import time, this sub-package is not imported
+from the ``__init__`` of ``qadmet.modules``. There is no registry to register, so there are
+no import-time side effects. Callers import it explicitly::
 
     from qadmet.modules.multitask import MultitaskLitModule
 
-으로 가져온다.
 """
 
 from __future__ import annotations

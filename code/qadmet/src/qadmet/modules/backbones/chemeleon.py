@@ -1,39 +1,39 @@
-"""CheMeleonBackbone — 사전학습 CheMeleon GNN(frozen) + AdapterGNN/AdapterGIN(trainable).
+"""CheMeleonBackbone — pretrained CheMeleon GNN (frozen) + AdapterGNN/AdapterGIN (trainable).
 
-설계:
-    - CheMeleon BondMessagePassing + MeanAggregation 가중치는 항상 frozen.
-    - chemprop ``BondMessagePassing`` 는 내부에서 ``depth`` 회 message passing 을
-      closed-loop 으로 수행. 각 loop iteration 을 한 "MP layer" 로 간주.
+Design:
+    - The CheMeleon BondMessagePassing + MeanAggregation weights are always frozen.
+    - chemprop ``BondMessagePassing`` internally performs ``depth`` rounds of message passing
+      as a closed loop. Each loop iteration is treated as one "MP layer".
 
-Adapter 모드 (``adapter_kind``):
-    - ``"paper"`` (default) — AdapterGNN (Li et al., AAAI'24) 충실 구현.
-        * chemprop forward 를 인라인하고, 각 depth iteration 마다 paper Eq. (8)
-          parallel wiring 으로 두 어댑터를 합산 (bond-level, d=2048):
+Adapter modes (``adapter_kind``):
+    - ``"paper"`` (default) — faithful implementation of AdapterGNN (Li et al., AAAI'24).
+        * The chemprop forward is inlined, and at each depth iteration the two adapters are summed
+          with the paper Eq. (8) parallel wiring (bond-level, d=2048):
 
             H_l = update(message(H_{l-1}, bmg), H_0)
                   + s1 · A1(H_{l-1})
                   + s2 · A2(message(H_{l-1}, bmg))
 
-          여기서 ``update(M, H_0) = tau(H_0 + W_h(M)) + dropout`` (chemprop frozen 경로)
-          가 paper 의 ``BN(MLP(MP(x_l)))`` 자리. chemprop 자체에는 layer 내부 BN 이
-          없으므로 paper 의 outer BN 은 adapter 내부 BN 이 대신함.
-        * 각 adapter A: down → ReLU → up → BN (Eq. 7), 외부 scalar s 로 스케일.
-        * s1, s2 는 각 adapter 의 ``gamma`` (learnable, init=0). 학습 시작 시점에는
-          forward = frozen-only baseline 과 완전 동등.
+          Here ``update(M, H_0) = tau(H_0 + W_h(M)) + dropout`` (the frozen chemprop path) takes the
+          place of the paper's ``BN(MLP(MP(x_l)))``. chemprop itself has no BN inside the layer, so the
+          paper's outer BN is replaced by the BN inside the adapter.
+        * Each adapter A: down → ReLU → up → BN (Eq. 7), scaled externally by the scalar s.
+        * s1, s2 are each adapter's ``gamma`` (learnable, init=0). At the start of training,
+          forward is exactly equal to the frozen-only baseline.
         * depth=3 (chemprop default) → 2 pre + 2 post = 4 adapter blocks.
-        * BondMP 가 atom-level d_h 중간 상태를 노출하지 않으므로 adapter 도 bond-level.
-    - ``"lora_gin"`` (legacy) — outer-only AdapterGINBlock 스택.
-        * frozen MP 전체 출력 (N_atoms, 2048) 위에 ``n_adapter_layers`` 개 atom-only GIN.
+        * BondMP does not expose the atom-level d_h intermediate state, so the adapters are also bond-level.
+    - ``"lora_gin"`` (legacy) — outer-only AdapterGINBlock stack.
+        * On top of the full frozen MP output (N_atoms, 2048), ``n_adapter_layers`` atom-only GINs.
 
-이후 frozen ``agg`` (MeanAggregation) → graph-level → trainable ``self.proj``
+Afterward: frozen ``agg`` (MeanAggregation) → graph-level → trainable ``self.proj``
 (Linear + ReLU [+ Dropout]) → ``(B, d_h)``.
 
 Lazy import:
-    chemprop 은 ``__init__`` 안에서만 import (무거운 패키지).
+    chemprop is imported only inside ``__init__`` (heavy package).
 
 Backward-compat:
-    - 이전 버전의 ``adaptor_dropout`` kwarg 는 ``adapter_dropout`` 의 alias (deprecation).
-    - ``adapter_kind`` default 가 "paper" 로 바뀜 — 기존 학습 가중치 호환 안 됨, 재학습 필요.
+    - The ``adaptor_dropout`` kwarg of earlier versions is an alias of ``adapter_dropout`` (deprecated).
+    - The default ``adapter_kind`` changed to "paper" — existing trained weights are not compatible; retraining is required.
 """
 
 from __future__ import annotations
@@ -51,29 +51,29 @@ from .registry import BACKBONES
 
 @BACKBONES.register("chemeleon")
 class CheMeleonBackbone(nn.Module):
-    """CheMeleon 사전학습 GNN(frozen) + AdapterGNN/AdapterGIN(trainable) 래퍼.
+    """CheMeleon pretrained GNN (frozen) + AdapterGNN/AdapterGIN (trainable) wrapper.
 
     Args:
-        d_h: ``self.proj`` 출력 차원 (= ``output_dim``).
-        checkpoint_path: CheMeleon 가중치 파일 경로 (None 이면 random-init smoke test).
-        d_xd: 추가 descriptor concat 차원 (기본 0 — descriptor 미사용).
-        adapter_kind: ``"paper"`` (default, AdapterGNN paper-faithful) 또는
+        d_h: Output dimension of ``self.proj`` (= ``output_dim``).
+        checkpoint_path: Path to the CheMeleon weight file (None → random-init smoke test).
+        d_xd: Dimension of additional descriptors concatenated (default 0 — descriptors unused).
+        adapter_kind: ``"paper"`` (default, paper-faithful AdapterGNN) or
             ``"lora_gin"`` (legacy outer-only ``AdapterGINBlock``).
-        adapter_bottleneck: adapter bottleneck dim ``r``.
-        adapter_dropout: adapter residual branch dropout.
-        n_adapter_layers: ``"lora_gin"`` 에서만 의미 — outer AdapterGINBlock 개수.
-            ``"paper"`` 모드에서는 ``depth-1`` 개 (chemprop depth) 가 자동 결정.
-        proj_dropout: ``self.proj`` 의 dropout (없으면 0).
-        adaptor_dropout: **Deprecated** — ``adapter_dropout`` 의 alias.
+        adapter_bottleneck: Adapter bottleneck dimension ``r``.
+        adapter_dropout: Dropout of the adapter residual branch.
+        n_adapter_layers: Meaningful only for ``"lora_gin"`` — number of outer AdapterGINBlocks.
+            In ``"paper"`` mode it is determined automatically as ``depth-1`` (chemprop depth).
+        proj_dropout: Dropout of ``self.proj`` (0 if absent).
+        adaptor_dropout: **Deprecated** — alias of ``adapter_dropout``.
 
     Attributes:
-        CHEMELEON_HIDDEN: BondMessagePassing 출력 차원 (항상 2048).
+        CHEMELEON_HIDDEN: Output dimension of BondMessagePassing (always 2048).
         output_dim: d_h.
-        adapter_kind: 사용한 adapter 모드.
+        adapter_kind: Adapter mode in use.
 
     Note:
-        - frozen mp/agg 는 ``requires_grad=False`` + ``eval()`` 고정.
-        - ``train(mode)`` 호출해도 frozen 모듈은 eval 유지.
+        - The frozen mp/agg have ``requires_grad=False`` and are fixed in ``eval()``.
+        - Even when ``train(mode)`` is called, frozen modules stay in eval mode.
     """
 
     CHEMELEON_HIDDEN = 2048  # BondMessagePassing output dim
@@ -97,13 +97,13 @@ class CheMeleonBackbone(nn.Module):
 
         if adapter_kind not in ("paper", "lora_gin"):
             raise ValueError(
-                f"adapter_kind 는 'paper' 또는 'lora_gin' (받은 값: {adapter_kind!r})."
+                f"adapter_kind must be 'paper' or 'lora_gin' (received: {adapter_kind!r})."
             )
 
         if adaptor_dropout is not None:
             warnings.warn(
-                "CheMeleonBackbone: `adaptor_dropout` 은 deprecated — `adapter_dropout` 을 사용. "
-                "이번엔 alias 로 매핑.",
+                "CheMeleonBackbone: `adaptor_dropout` is deprecated — use `adapter_dropout`. "
+                "Mapped to it as an alias for now.",
                 DeprecationWarning,
                 stacklevel=2,
             )
@@ -112,21 +112,21 @@ class CheMeleonBackbone(nn.Module):
         if adapter_kind == "lora_gin" and n_adapter_layers < 1:
             raise ValueError(
                 f"n_adapter_layers must be >= 1 for adapter_kind='lora_gin' "
-                f"(받은 값: {n_adapter_layers})."
+                f"(received: {n_adapter_layers})."
             )
 
-        # 체크포인트에서 로드 또는 random init
+        # load from checkpoint or random init
         if checkpoint_path is not None:
             ckpt = torch.load(checkpoint_path, weights_only=True)
             mp = BondMessagePassing(**ckpt["hyper_parameters"])
             mp.load_state_dict(ckpt["state_dict"])
         else:
-            # smoke test: random-init (notebook hyper_parameters 와 동일 d_h=2048)
+            # smoke test: random-init (same d_h=2048 as the released hyper_parameters)
             mp = BondMessagePassing(d_h=self.CHEMELEON_HIDDEN)
 
         agg = MeanAggregation()
 
-        # MPNN 생성자 호환용 dummy predictor (실제 사용 안 함 — message_passing/agg 만 호출)
+        # dummy predictor for MPNN constructor compatibility (not actually used — only message_passing/agg are called)
         dummy_predictor = RegressionFFN(
             n_tasks=1,
             input_dim=self.CHEMELEON_HIDDEN + d_xd,
@@ -145,7 +145,7 @@ class CheMeleonBackbone(nn.Module):
         self._mpnn.agg.requires_grad_(False)
         self._mpnn.message_passing.eval()
         self._mpnn.agg.eval()
-        # bn 은 batch_norm=False 로 Identity 일 가능성이 크지만, 안전하게 frozen 처리
+        # bn is likely Identity with batch_norm=False, but freeze it anyway for safety
         self._mpnn.bn.requires_grad_(False)
         self._mpnn.bn.eval()
         if hasattr(self._mpnn, "X_d_transform"):
@@ -155,12 +155,12 @@ class CheMeleonBackbone(nn.Module):
         self.adapter_kind = adapter_kind
 
         if adapter_kind == "paper":
-            # ---- paper-faithful: 각 chemprop MP iteration 마다 pre/post 쌍 (bond-level) ----
+            # ---- paper-faithful: pre/post pair for each chemprop MP iteration (bond-level) ----
             depth = self._mpnn.message_passing.depth
             if depth < 2:
                 raise ValueError(
-                    f"adapter_kind='paper' 는 chemprop depth>=2 필요 (현재: {depth}). "
-                    "depth=1 이면 message-passing iteration 이 없어 adapter 삽입 자리 없음."
+                    f"adapter_kind='paper' requires chemprop depth>=2 (current: {depth}). "
+                    "With depth=1 there is no message-passing iteration, so there is no place to insert adapters."
                 )
             n_pairs = depth - 1  # chemprop loop runs (depth-1) iterations
             self.pre_adapters = nn.ModuleList(
@@ -184,10 +184,10 @@ class CheMeleonBackbone(nn.Module):
                 ]
             )
             self.n_adapter_pairs = n_pairs
-            # legacy attr 비움 (외부 의존성 없음 — 신규 학습)
+            # legacy attr emptied (no external dependency — new training)
             self.adapter_blocks = nn.ModuleList()
         else:
-            # ---- legacy lora_gin: outer-only AdapterGINBlock 스택 ----
+            # ---- legacy lora_gin: outer-only AdapterGINBlock stack ----
             self.adapter_blocks = nn.ModuleList(
                 [
                     AdapterGINBlock(
@@ -215,16 +215,16 @@ class CheMeleonBackbone(nn.Module):
         self.output_dim = d_h
 
     def train(self, mode: bool = True):
-        """frozen 서브모듈은 항상 eval 유지 (Lightning train() 전파 차단).
+        """Frozen submodules always stay in eval mode (blocks propagation of Lightning's train()).
 
         Args:
-            mode: trainable 서브모듈 (adapters / proj) 만 train/eval 토글.
+            mode: Toggles train/eval only for the trainable submodules (adapters / proj).
 
         Returns:
             self
         """
         super().train(mode)
-        # frozen 모듈 eval 강제
+        # force frozen modules to eval
         self._mpnn.message_passing.eval()
         self._mpnn.agg.eval()
         self._mpnn.bn.eval()
@@ -235,20 +235,20 @@ class CheMeleonBackbone(nn.Module):
     def _frozen_mp_forward_with_paper_adapters(
         self, bmg, V_d: Tensor | None = None
     ) -> Tensor:
-        """chemprop ``BondMessagePassing.forward`` 인라인 + paper Eq.(8) parallel adapter.
+        """Inlines chemprop ``BondMessagePassing.forward`` + paper Eq.(8) parallel adapters.
 
-        chemprop 2.2.3 의 ``_MessagePassingBase.forward`` 구조 재현 + bond-level
-        AdapterGNNBlock 두 갈래 (A1: H_in, A2: M=message(H_in, bmg)) 를 frozen update
-        결과에 element-wise 합산. chemprop internals (``W_i/W_h/W_o``, ``message``,
-        ``update``, ``tau``, ``depth``, ``undirected``, ``initialize``, ``finalize``,
-        ``graph_transform``, ``V_d_transform``) 는 그대로 호출.
+        Reproduces the ``_MessagePassingBase.forward`` structure of chemprop 2.2.3, and adds the two
+        bond-level AdapterGNNBlock branches (A1: H_in, A2: M=message(H_in, bmg)) element-wise to the
+        frozen update result. The chemprop internals (``W_i/W_h/W_o``, ``message``, ``update``,
+        ``tau``, ``depth``, ``undirected``, ``initialize``, ``finalize``, ``graph_transform``,
+        ``V_d_transform``) are called as-is.
 
         Args:
             bmg: chemprop ``BatchMolGraph``.
-            V_d: atom feature 보강 (optional).
+            V_d: Optional atom feature augmentation.
 
         Returns:
-            atom-level ``(N_atoms, d_h)`` (finalize 출력).
+            Atom-level ``(N_atoms, d_h)`` (output of finalize).
         """
         mp = self._mpnn.message_passing
         bmg = mp.graph_transform(bmg)
@@ -258,7 +258,7 @@ class CheMeleonBackbone(nn.Module):
         for idx in range(mp.depth - 1):
             if mp.undirected:
                 H = (H + H[bmg.rev_edge_index]) / 2
-            # frozen branch: MP(x_l)=M, then update — = BN(MLP(MP)) 자리
+            # frozen branch: MP(x_l)=M, then update — takes the place of BN(MLP(MP))
             M = mp.message(H, bmg)
             H_frozen = mp.update(M, H_0)
             # parallel adapter branches (s · A(·), no residual inside)
@@ -266,7 +266,7 @@ class CheMeleonBackbone(nn.Module):
             a2 = self.post_adapters[idx](M)
             H = H_frozen + a1 + a2
 
-        # atom-level scatter (chemprop base.py:208-211 그대로)
+        # atom-level scatter (exactly as chemprop base.py:208-211)
         index_torch = bmg.edge_index[1].unsqueeze(1).repeat(1, H.shape[1])
         M = torch.zeros(
             len(bmg.V), H.shape[1], dtype=H.dtype, device=H.device
@@ -279,15 +279,15 @@ class CheMeleonBackbone(nn.Module):
         """CheMeleon mp + adapter → agg → proj.
 
         Args:
-            bmg: batch molecule graph (chemprop BatchMolGraph).
-            V_d: atom feature 보강 (optional).
-            X_d: descriptor concat 차원 (optional, d_xd > 0 일 때만 사용).
+            bmg: Batch molecule graph (chemprop BatchMolGraph).
+            V_d: Optional atom feature augmentation.
+            X_d: Descriptor concat dimension (optional, used only when d_xd > 0).
 
         Returns:
-            h: (B, d_h) projection 출력.
+            h: (B, d_h) projection output.
         """
         if self.adapter_kind == "paper":
-            # bond-level pre/post adapter 가 인라인된 MP forward
+            # MP forward with bond-level pre/post adapters inlined
             H_v = self._frozen_mp_forward_with_paper_adapters(bmg, V_d)
         else:
             # frozen mp → atom-level (N, 2048)
@@ -301,7 +301,7 @@ class CheMeleonBackbone(nn.Module):
         graph_h = self._mpnn.agg(H_v, bmg.batch)
         graph_h = self._mpnn.bn(graph_h)
 
-        # X_d concat (chemprop fingerprint 와 동일 시퀀스)
+        # X_d concat (same sequence as chemprop fingerprint)
         if X_d is not None:
             graph_h = torch.cat((graph_h, self._mpnn.X_d_transform(X_d)), dim=1)
 

@@ -1,24 +1,24 @@
-"""Fusion 모듈: K 개 modality embedding 을 하나로 합치는 nn 모듈.
+"""Fusion modules: combine K modality embeddings into one nn module.
 
-공통 forward 시그니처:
+Common forward signature:
     forward(embeddings: list[Tensor (B, D_i)]) -> tuple[Tensor (B, output_dim), Tensor (B, K)]
-        - 두 번째 반환은 alpha (gate weight). uniform 또는 의미 없는 fusion 도 형식 유지.
+        - The second return value is alpha (gate weight). Uniform or meaningless fusion also keeps this format.
 
-FUSIONS registry 키:
-    - ``concat``      : 단순 concat → linear projection.
-    - ``attention``   : 옛 ``AttentionFusion`` (softmax gate).
-    - ``gated``       : sigmoid 게이트 — alpha-collapse 완화 슬롯.
+FUSIONS registry keys:
+    - ``concat``      : plain concat → linear projection.
+    - ``attention``   : legacy ``AttentionFusion`` (softmax gate).
+    - ``gated``       : sigmoid gate — slot for mitigating alpha-collapse.
     - ``robust_attention`` : tau annealing + modality dropout + residual.
-    - ``uncertainty_attention`` : robust + learned modality precision (MixedTaskUncertaintyLoss 연동).
-    - ``film``        : primary modality 를 보조 modality 들로 affine modulation
-      (CheMeleon main + MoLFormer/UniMol2/GraphMVP 보조 패턴).
+    - ``uncertainty_attention`` : robust + learned modality precision (linked to MixedTaskUncertaintyLoss).
+    - ``film``        : affine modulation of the primary modality by auxiliary modalities
+      (CheMeleon main + MoLFormer/UniMol2/GraphMVP auxiliary pattern).
     - ``group_routed`` : per-group static gate + optional cross-modal self-attn
-      enrichment. RGR 다이내믹 제거, stacking 의 per-task routing 인사이트를
-      fusion 단으로 옮긴 GR-MF. (B, n_groups, D) 출력 → grouped_routed head.
-    - ``multi_film`` : K 개 modality 를 각각 primary 로 두고 나머지로 FiLM 변조한
-      branch K 개 → cross-attention late fusion. symmetric FiLM (약한 대칭).
-    - ``cross_attention`` : asymmetric primary(query) + aux(K/V) cross-attention 주입
-      (TransformerDecoder, primary_idx 로 primary 선택). multi_film 대칭 폐기 후 재설계.
+      enrichment. Removes RGR dynamic routing and moves the per-task routing insight
+      from stacking to the fusion stage as GR-MF. Output (B, n_groups, D) → grouped_routed head.
+    - ``multi_film`` : K branches, each with one modality as primary and the rest used
+      for FiLM modulation → cross-attention late fusion. Symmetric FiLM (weakly symmetric).
+    - ``cross_attention`` : asymmetric primary (query) + aux (K/V) cross-attention injection
+      (TransformerDecoder, primary chosen by primary_idx). Redesigned after dropping the symmetric multi_film.
 """
 
 from __future__ import annotations

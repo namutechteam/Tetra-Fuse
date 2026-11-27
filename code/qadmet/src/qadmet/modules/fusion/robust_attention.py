@@ -1,11 +1,11 @@
 """RobustAttentionFusion — anti-collapse modality fusion (tau annealing + dropout + residual).
 
-설계:
-    1. K 개 모달리티를 shared projection space 로 매핑.
-    2. gate 네트워크로 softmax alpha 학습.
-    3. modality dropout (training only): 최소 1개 active 보장.
-    4. temperature annealing (tau): 학습 진행에 따라 softmax 연화(sharp) → 경화.
-    5. residual: weighted sum + mean(projected) 잔차 → information washout 방지.
+Design:
+    1. Map the K modalities into a shared projection space.
+    2. Learn softmax alpha with a gate network.
+    3. Modality dropout (training only): guarantees at least one modality is active.
+    4. Temperature annealing (tau): softmax softens (sharp) → hardens as training progresses.
+    5. Residual: weighted sum + mean(projected) residual → prevents information washout.
 """
 
 from __future__ import annotations
@@ -21,17 +21,17 @@ class RobustAttentionFusion(nn.Module):
     """Anti-collapse modality fusion with temperature annealing, dropout, residual.
 
     Args:
-        input_dims: 각 모달리티 embedding 차원 (길이 K).
-        output_dim: 공통 projection 차원.
-        tau_init: 초기 softmax temperature (높을수록 균등 분포).
-        tau_min: annealing 하한.
-        anneal_epochs: tau 가 tau_min 에 도달하는 epoch 수.
-        modality_dropout: training 중 각 modality zero-out 확률 (최소 1개 active 보장).
-        residual: weighted sum 에 mean(projected) 잔차 추가 여부.
-        warmup_epochs: warmup 기간 (epoch 수). > 0 이면 처음 N epoch 동안 gate 를
-            freeze + alpha=1/K 균등 hard-coded → backbone 들이 사전학습 feature 를
-            task 에 맞춰 적응할 시간 확보. lit_module 의 ``on_train_epoch_start``
-            가 ``set_warmup_active`` 로 토글한다.
+        input_dims: Embedding dimension of each modality (length K).
+        output_dim: Shared projection dimension.
+        tau_init: Initial softmax temperature (higher means a more uniform distribution).
+        tau_min: Lower bound for annealing.
+        anneal_epochs: Number of epochs until tau reaches tau_min.
+        modality_dropout: Probability of zeroing out each modality during training (at least one stays active).
+        residual: Whether to add the mean(projected) residual to the weighted sum.
+        warmup_epochs: Warmup period in epochs. If > 0, the gate is frozen and alpha=1/K uniform
+            is hard-coded for the first N epochs, giving the backbones time to adapt the
+            pretrained features to the task. ``on_train_epoch_start`` in lit_module
+            toggles this via ``set_warmup_active``.
     """
 
     def __init__(
@@ -56,14 +56,14 @@ class RobustAttentionFusion(nn.Module):
         self.residual = residual
         self.pre_norm = pre_norm
         # self.warmup_epochs = warmup_epochs
-        self.tau = tau_init  # 현재 temperature
-        self._warmup_active = False  # lit_module 에서 토글
+        self.tau = tau_init  # current temperature
+        self._warmup_active = False  # toggled from lit_module
 
         if self.K == 0:
-            raise ValueError("RobustAttentionFusion 은 최소 1 개 input 이 필요합니다.")
+            raise ValueError("RobustAttentionFusion requires at least one input.")
 
-        # pre-LayerNorm: 각 modality 입력의 norm 차이 흡수.
-        # CheMeleon(2048) vs MoLFormer/UniMol2(768) 처럼 scale 비대칭 케이스에 권장.
+        # pre-LayerNorm: absorbs norm differences across modality inputs.
+        # Recommended when the scales are asymmetric, e.g. CheMeleon (2048) vs MoLFormer/UniMol2 (768).
         if pre_norm:
             self.input_norms = nn.ModuleList([nn.LayerNorm(d) for d in input_dims])
         else:
@@ -79,16 +79,16 @@ class RobustAttentionFusion(nn.Module):
             )
 
     def set_tau(self, tau: float) -> None:
-        """현재 epoch 의 temperature 설정."""
+        """Set the temperature for the current epoch."""
         self.tau = tau
 
     def set_warmup_active(self, active: bool) -> None:
-        """Warmup 모드 토글. active=True 면 gate freeze + alpha=1/K 강제 사용.
+        """Toggle warmup mode. If active=True, the gate is frozen and alpha=1/K is forced.
 
-        Why: 학습 초기에 gate (lr=1e-3) 가 backbone (lr_lora=5e-5) 보다 압도적으로
-        빠르게 적응 → 사전학습 feature 강한 modality 로 alpha collapse. warmup 기간
-        동안 gate 출력을 무시하면 backbone 들이 task 에 맞춰 충분히 적응한 후 gate
-        가 fusion 결정.
+        Why: early in training the gate (lr=1e-3) adapts far faster than the backbones
+        (lr_lora=5e-5), so alpha collapses onto the modality with the strongest pretrained
+        features. Ignoring the gate output during warmup lets the backbones adapt to the
+        task sufficiently before the gate makes fusion decisions.
         """
         self._warmup_active = active
         if hasattr(self, "gate"):
@@ -96,27 +96,27 @@ class RobustAttentionFusion(nn.Module):
                 p.requires_grad = not active
 
     def set_presence_mask(self, mask: Tensor) -> None:
-        """다음 forward 한 번에만 적용되는 per-sample modality presence mask.
+        """Per-sample modality presence mask applied to the next forward call only.
 
         Args:
-            mask: ``(B, K)`` bool — True 면 그 sample 의 해당 modality 사용, False
-                면 fusion alpha 차단(softmax logit -inf). 호출자(LitModule.encode)
-                가 forward 직전에 호출. forward 가 끝나면 자동으로 None 으로 reset.
+            mask: ``(B, K)`` bool — True means that modality is used for the sample; False
+                blocks its fusion alpha (softmax logit -inf). Called by the caller
+                (LitModule.encode) right before forward. Automatically reset to None after forward.
         """
         self._presence_mask = mask
 
     def forward(self, embeddings: list[Tensor]) -> tuple[Tensor, Tensor]:
-        """K 개 embedding 을 학습된 alpha 로 fusion.
+        """Fuse K embeddings using the learned alpha.
 
         Args:
-            embeddings: 길이 K 의 tensor 리스트, 각 (B, d_k).
+            embeddings: List of K tensors, each (B, d_k).
 
         Returns:
             z_fused: (B, output_dim)
             alpha: (B, K) softmax weights
         """
         if len(embeddings) != self.K:
-            raise ValueError(f"K={self.K} 개 embedding 필요, 받은 수: {len(embeddings)}")
+            raise ValueError(f"K={self.K} embeddings required, received: {len(embeddings)}")
 
         if self.input_norms is not None:
             embeddings = [norm(e) for norm, e in zip(self.input_norms, embeddings)]
@@ -130,7 +130,7 @@ class RobustAttentionFusion(nn.Module):
         stacked = torch.stack(projected, dim=1)
         B, K, D = stacked.shape
 
-        # warmup: gate 우회 → alpha=1/K 균등 (backbone 만 학습되도록).
+        # warmup: bypass gate → uniform alpha=1/K (so only the backbones are trained).
         if self._warmup_active:
             alpha = torch.full((B, K), 1.0 / K, device=stacked.device, dtype=stacked.dtype)
             z_fused = (alpha.unsqueeze(-1) * stacked).sum(dim=1)
@@ -142,24 +142,24 @@ class RobustAttentionFusion(nn.Module):
         cat = torch.cat(projected, dim=-1)  # (B, K*D)
         logits = self.gate(cat)  # (B, K)
 
-        # modality dropout: training 중 각 sample 마다 독립적으로 modality drop
+        # modality dropout: during training, each modality is dropped independently per sample
         if self.training and self.modality_dropout > 0:
             mask = torch.rand(B, K, device=logits.device) > self.modality_dropout
-            # 전부 drop 된 경우 → 전부 활성화 (최소 1개 modality 보장)
+            # if all were dropped → re-activate all (guarantees at least one modality)
             any_active = mask.any(dim=-1, keepdim=True)
             mask = mask | ~any_active
             logits = logits.masked_fill(~mask, -1e9)
 
-        # per-sample presence mask: 누락된 modality 는 alpha 0 (softmax logit -inf).
-        # 한 sample 의 모든 modality 가 missing 인 경우는 collate 가 사전 제거 했지만,
-        # 방어적으로 전부 missing row 는 균등 분포로 fallback (NaN 방지).
+        # per-sample presence mask: missing modalities get alpha 0 (softmax logit -inf).
+        # Rows with every modality missing are pre-removed by collate, but defensively
+        # fall back to a uniform distribution for fully-missing rows (prevents NaN).
         presence = getattr(self, "_presence_mask", None)
         if presence is not None:
             presence = presence.to(device=logits.device)
             any_present = presence.any(dim=-1, keepdim=True)
-            safe_presence = presence | ~any_present  # 전부 False 인 row 만 전부 True
+            safe_presence = presence | ~any_present  # only rows that are entirely False become all True
             logits = logits.masked_fill(~safe_presence, -1e9)
-            self._presence_mask = None  # 다음 forward 까지 reset
+            self._presence_mask = None  # reset until the next forward
 
         # softmax with current temperature
         alpha = torch.softmax(logits / self.tau, dim=-1)  # (B, K)
@@ -167,7 +167,7 @@ class RobustAttentionFusion(nn.Module):
         # weighted sum
         z_fused = (alpha.unsqueeze(-1) * stacked).sum(dim=1)  # (B, D)
 
-        # residual: mean(projected) 추가 → information washout 방지
+        # residual: add mean(projected) → prevents information washout
         if self.residual:
             z_fused = z_fused + stacked.mean(dim=1)
 

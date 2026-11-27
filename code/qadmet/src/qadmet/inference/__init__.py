@@ -2,7 +2,7 @@
 
 This is the *model-usage* axis of the release: it loads the published PEFT
 weights (plus the pretrained backbones you download separately) and predicts
-new molecules. The paper-reproduction axis lives in ``notebooks/`` and works
+new molecules. The paper-reproduction axis lives in ``code/repro/`` and works
 from the shipped prediction parquets instead.
 
     from qadmet.inference import predict_smiles

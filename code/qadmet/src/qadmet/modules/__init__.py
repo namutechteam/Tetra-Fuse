@@ -1,12 +1,11 @@
-"""nn 모듈 패키지: backbones / fusion / heads / losses / multitask.
+"""nn module package: backbones / fusion / heads / losses / multitask.
 
-Step 3 진행과 함께 import-time registry 등록 모듈을 추가한다. 각 sub-package
-``__init__`` 가 자체 등록 트리거를 담당하므로 본 ``__init__`` 은 Lightweight
-re-export 만 수행 (heavy import 회피).
+Import-time registry registration modules are added as Step 3 progresses. Each
+sub-package ``__init__`` handles its own registration trigger, so this ``__init__``
+only performs lightweight re-exports (avoids heavy imports).
 """
 
-from . import losses  # noqa: F401  — LOSSES / PER_TASK_LOSSES 등록
-from . import heads  # noqa: F401  — HEADS 등록
-from . import fusion  # noqa: F401  — FUSIONS 등록
-from . import backbones  # noqa: F401  — BACKBONES 등록 (heavy deps lazy)
-
+from . import losses  # noqa: F401  — registers LOSSES / PER_TASK_LOSSES
+from . import heads  # noqa: F401  — registers HEADS
+from . import fusion  # noqa: F401  — registers FUSIONS
+from . import backbones  # noqa: F401  — registers BACKBONES (heavy deps lazy)

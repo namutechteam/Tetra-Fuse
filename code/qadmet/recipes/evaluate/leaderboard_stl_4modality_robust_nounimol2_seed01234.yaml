@@ -7,7 +7,7 @@ evaluation:
   kwargs:
     target: stl_4modality_robust_nounimol2
     target_kind: train
-    target_run_id: a57008843b9b   # ← train 출력 run_id 붙여넣기
+    target_run_id: a57008843b9b   # ← paste the run_id printed by train
     split: test
     task_set: tdc_admet_22
     column: ensemble_mean
@@ -17,6 +17,6 @@ evaluation:
       use_cache: true
 
 notes: |
-  MAP fusion 의 STL 대응물 (joint 3-modality fusion, per-task) 런의 TDC leaderboard.
-  target_run_id 는 stl_4modality_robust_nounimol2_seed01234.yaml train 출력 run_id 로 교체.
-  MTL 대조: leaderboard_4modality_robust_causal6_nounimol2.yaml (run 11ef0eb31194).
+  STL counterpart of the MAP fusion (joint 3-modality fusion, per-task) run; TDC leaderboard.
+  Replace target_run_id with the run_id from the stl_4modality_robust_nounimol2_seed01234.yaml train output.
+  MTL control: leaderboard_4modality_robust_causal6_nounimol2.yaml (run 11ef0eb31194).
