@@ -1,0 +1,4 @@
+quantity,split,value,ci_low,ci_high
+quality-uniqueness correlation r (n = 10),validation,-0.8533884985620389,-0.9646780169245103,-0.4836175928175155
+quality-uniqueness correlation r (n = 10),held-out test,-0.951556067105438,-0.9887798879245856,-0.8030671575730111
+validation-test rank correlation of combination diversity (252 five-member subsets),both,0.9822423087623159,,

@@ -1,0 +1,4 @@
+lambda_from,lambda_to,selected_subset,test_norm_score
+0.0,0.48,MAP·STL + CheMeleon·STL + D-MPNN·MTL + GraphMVP·STL + MoLFormer·MTL,0.85392285589654
+0.5,2.24,CheMeleon·STL + D-MPNN·MTL + GraphMVP·MTL + GraphMVP·STL + MoLFormer·STL,0.8266076029233925
+2.26,20.0,CheMeleon·MTL + D-MPNN·STL + GraphMVP·MTL + GraphMVP·STL + MoLFormer·STL,0.7375196649632739

@@ -8,7 +8,7 @@ non-empty subsets of the 10 models it computes the uniform-mean fusion's mean
 norm_score on BOTH the validation and the held-out TDC test split, under the
 matched-seed (within) and seed-averaged (cross) tracks.
 
-The scoring functions here are byte-for-byte the ones the section notebooks'
+The scoring functions here are the same ones the reproduction package's
 setup cell uses (metric / norm_pct / merge_uniform / pertask_norm), so the
 output matches the shipped all1023.csv. This is the "predictions -> script ->
 csv" closure: nothing here is hard-coded, and no GPU/network is needed.
@@ -44,7 +44,7 @@ TASKS = [t for t in REG if isinstance(SNAP.get(t), dict) and SNAP[t].get("models
 PRED = {}
 for m in MODELS:
     d = pd.read_parquet(os.path.join(DATA, "predictions", f"{m}.parquet"))
-    # synthesize a within-group replicate index so duplicate SMILES merge 1:1 (matches notebook)
+    # synthesize a within-group replicate index so duplicate SMILES merge 1:1 (matches repro/engine.py)
     PRED[m] = d.assign(rep=d.groupby(["seed", "task", "split", "smiles"]).cumcount())
 
 

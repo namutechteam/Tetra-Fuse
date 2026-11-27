@@ -4,7 +4,7 @@
 This is the acceptance test for the model-usage axis. For each (member, task,
 seed) it rebuilds the model from the released PEFT weights, predicts the TDC test
 split, and compares against `data/recompute_data/predictions/<member>.parquet` —
-the same parquets the paper's analysis notebooks consume. If these agree, then
+the same parquets the paper's reproduction package consumes. If these agree, then
 predictions made on new molecules are produced by the same models that generated
 the published numbers.
 

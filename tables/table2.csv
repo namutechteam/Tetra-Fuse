@@ -1,0 +1,11 @@
+base_model,encoder,paradigm,encoder_forward_passes,norm_score,per_task_wins,selected_member
+CheMeleon·STL,chemeleon,STL,1,0.6331340234535724,2.0,yes
+MAP·MTL,map,MTL,3,0.6172810307208804,3.0,
+D-MPNN·MTL,dmpnn,MTL,1,0.6046659306997653,7.0,yes
+MAP·STL,map,STL,3,0.6044566753213371,3.0,yes
+CheMeleon·MTL,chemeleon,MTL,1,0.5997610020166411,2.0,
+MoLFormer·MTL,molformer,MTL,1,0.5540811736300459,2.0,yes
+GraphMVP·MTL,graphmvp,MTL,1,0.5244573582919448,1.0,
+MoLFormer·STL,molformer,STL,1,0.4626633669866752,0.0,
+GraphMVP·STL,graphmvp,STL,1,0.4160323455436237,1.0,yes
+D-MPNN·STL,dmpnn,STL,1,0.20975553964275767,0.0,

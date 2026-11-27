@@ -1,7 +1,7 @@
 # Model Training — Reproduction Guide
 
 This documents how the trained models behind the paper were produced. Regenerating the
-figures/tables does **not** require any of this (use `../notebooks/`); this section is for
+figures/tables does **not** require any of this (use `python -m repro.run_all`); this section is for
 reproducing the underlying model checkpoints and predictions.
 
 ## Environment
@@ -201,11 +201,11 @@ Both `train` and `evaluate` write into each model's artifact directory
 `evaluate`. In the public baseline layout these live at
 `artifacts/baselines/<model>/baseline/{predictions.parquet,leaderboard.csv}`.
 
-## How the notebook inputs are produced
+## How the reproduction inputs are produced
 
-The six section notebooks in `../notebooks/` (`00_pre_analysis.ipynb` + `31`–`35_*.ipynb`) read
+The reproduction package in `repro/` reads
 raw predictions and leaderboards from `../data/recompute_data/` via their shared setup cell. To
-wire a fresh training run into the notebooks, copy the two per-model outputs there:
+wire a fresh training run into it, copy the two per-model outputs there:
 
 ```bash
 # for each of the 10 models produced by train + evaluate:
@@ -213,11 +213,11 @@ cp artifacts/<...>/<model>/.../predictions.parquet  ../../data/recompute_data/pr
 cp artifacts/<...>/<model>/.../leaderboard.csv      ../../data/recompute_data/leaderboards/<model>.csv
 ```
 
-The notebooks then recompute **everything** from these files: solo/ensemble norm_scores
+The package then recomputes **everything** from these files: solo/ensemble norm_scores
 (the uniform-mean late fusion), the per-backbone and MAP-aggregation tables, the k-sweep,
 LOO/Shapley, correlations, and the Wilcoxon statistics. The formats match exactly — the same
 `leaderboard.csv` schema and the same `norm = (n_total - rank + 1) / n_total` rank
-normalization are used by `qadmet evaluate` and by the notebook recompute; verified
+normalization are used by `qadmet evaluate` and by the reproduction package; verified
 identical across all released model×task rows.
 
 ### Ensemble-size sweep (`all1023.csv`)
@@ -231,7 +231,7 @@ matched-seed (within) and seed-averaged (cross) tracks. It is shipped as a resul
 python code/make_all1023.py        # predictions/*.parquet -> data/recompute_data/all1023.csv
 ```
 
-`make_all1023.py` reuses the notebooks' exact scoring functions (`metric` / `norm_pct` /
+`make_all1023.py` uses the same scoring conventions as `repro/engine.py` (`metric` / `norm_pct` /
 `merge_uniform`), so it deterministically reproduces the shipped `all1023.csv` byte-for-byte —
 the `predictions -> script -> csv` closure, single-core, about 40 minutes, no GPU/network. It
 feeds both the ensemble-size sweep (Figure 3 / Table S3, validation top-20-mean per k) and the
@@ -242,7 +242,7 @@ ruler the sweep normalizes against) is shipped as-is.
 
 The ensemble is a **uniform (equal-weight) mean** of the five models' predictions, averaged
 across the five random seeds (seed-averaged / cross-seed track). It has no fitted parameters,
-so it is computed directly in the notebooks from the five `predictions.parquet` files — there
+so it is computed directly by the reproduction package from the five `predictions.parquet` files — there
 is no separate ensemble-training step. See `../data/polaris_all_model_test_preds.csv` for the
 exact per-molecule predictions submitted to the Polaris Hub as `LateFusion-k5`.
 

@@ -10,22 +10,22 @@
 # stages that are still needed, then regenerates every figure and table.
 #
 #   * If data/recompute_data/all1023.csv AND the 10 predictions/leaderboards
-#     are present  ->  it SKIPS training and the sweep, and only runs the
-#     six notebooks (figures + tables).  No GPU, no network, ~10 min.
+#     are present  ->  it SKIPS training and the sweep, and only runs
+#     the reproduction package (figures + tables).  No GPU, no network, ~3 min.
 #
 #   * If the 10 predictions are present but all1023.csv is missing/stale
 #     ->  it regenerates all1023.csv from the predictions (make_all1023.py,
-#     ~40 min, CPU only) and then runs the notebooks.
+#     ~40 min, CPU only) and then rebuilds the figures and tables.
 #
 #   * If the predictions are NOT present  ->  it trains all 10 base models
 #     from scratch (needs a GPU and the pretrained backbone weights, see
 #     "BACKBONE WEIGHTS" below), copies their outputs into recompute_data/,
-#     regenerates all1023.csv, and runs the notebooks.
+#     regenerates all1023.csv, and rebuilds the figures and tables.
 #
 # You can also force a level explicitly:
-#     bash reproduce.sh --figures-only     # notebooks only (assume inputs exist)
-#     bash reproduce.sh --sweep            # regenerate all1023.csv + notebooks
-#     bash reproduce.sh --train            # full train -> evaluate -> sweep -> notebooks
+#     bash reproduce.sh --figures-only     # figures + tables only (assume inputs exist)
+#     bash reproduce.sh --sweep            # regenerate all1023.csv, then figures + tables
+#     bash reproduce.sh --train            # full train -> evaluate -> sweep -> figures + tables
 #
 # -----------------------------------------------------------------------------
 # BACKBONE WEIGHTS (only needed for --train / from-scratch)
@@ -69,10 +69,8 @@ cd "$ROOT"
 DATA="data/recompute_data"
 PRED="$DATA/predictions"
 LB="$DATA/leaderboards"
-NB="notebooks"
 QCORE="code/qadmet"
 PYBIN="${PYTHON:-python}"          # override with PYTHON=/path/to/python
-NBTIMEOUT="${NBTIMEOUT:-1800}"
 
 MODELS=(mtl_dmpnn mtl_chemeleon mtl_graphmvp mtl_molformer mtl_map \
         stl_dmpnn stl_chemeleon stl_graphmvp stl_molformer stl_map)
@@ -165,15 +163,13 @@ if [ "$MODE" = "sweep" ]; then
   MODE="figures"
 fi
 
-# --- STAGE 3: figures + tables (six notebooks) -------------------------------
-say "STAGE 3/4 — regenerate figures + tables (six notebooks, CPU only)"
+# --- STAGE 3: figures + tables ------------------------------------------------
+say "STAGE 3/4 — regenerate figures + tables (CPU only, ~3 min)"
 have_predictions || { echo "ERROR: inputs missing under $DATA. See the header of this script."; exit 1; }
 have_sweep       || { echo "ERROR: $DATA/all1023.csv missing. Run 'bash reproduce.sh --sweep'."; exit 1; }
-for nb in 00_pre_analysis 31_complementarity 32_fusion_comparison 33_heldout_test 34_gain_analysis 35_polaris_external; do
-  say "run $nb.ipynb"
-  ( cd "$NB" && $PYBIN -m jupyter nbconvert --to notebook --execute --inplace \
-       --ExecutePreprocessor.timeout="$NBTIMEOUT" "$nb.ipynb" )
-done
+( cd code && $PYBIN -m repro.run_all )
+say "re-check the published values"
+( cd code && $PYBIN -m repro.run_all --verify )
 
 # --- STAGE 4: report ---------------------------------------------------------
 say "STAGE 4/4 — done"

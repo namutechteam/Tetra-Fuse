@@ -1,0 +1,5 @@
+measure,definition,aggregation,base_level_quality_uniqueness_r,ci_low,ci_high,p
+prediction distance (primary),1 - pairwise prediction correlation,matched-seed,-0.951556067105438,-0.9887798879245856,-0.8030671575730111,2.2722825011266494e-05
+residual correlation,1 - pairwise error correlation,matched-seed,-0.5557578192694456,-0.8781145166138877,0.1136297863898836,0.09530587095554316
+residual correlation,1 - pairwise error correlation,seed-averaged,-0.6962194911774329,-0.9217772606641637,-0.11856877324169945,0.02532051345297183
+Rank correlation between the two measures (10 base models),,,0.6727272727272726,,,

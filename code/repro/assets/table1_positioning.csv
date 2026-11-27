@@ -1,0 +1,11 @@
+Item,Prior work,This work
+late fusion > intermediate fusion,Established (12),Used as starting point (Section 3.3)
+Adding modalities improves performance on average,Established (12),Same direction; adding is conditional (Section 3.3)
+Sacrificing quality for diversity harms ensemble,Established (15),Premise assumed; quantified (Section 3.5)
+Quality-diversity decomposition,"Established (13,14,17)",Empirically checked transfer to mixed leaderboard metric (Section 3.6)
+Diversity-accuracy diagnostic scatter plot,Established (16),Quantitative answer for this domain (Section 4.3)
+Most decorrelated model is weakest,Observed (12),"Quantified: base r = -0.95, combination r = -0.91 (Section 3.5)"
+Other models within the same modality may also be complementary,Observed (12),Systematic test with STL/MTL pairs (Section 3.3)
+Matched-size controlled comparison of design factors,None,"11 contrasts, two reproduction axes (Section 3.3)"
+Opposition assessed on validation alone,None,"Validation r = -0.85, test -0.95 (Section 3.7)"
+Cost (encoder forward passes) accounting and deployable frontier,None,"7 vs 14 passes, non-monotonic frontier (Section 3.7)"

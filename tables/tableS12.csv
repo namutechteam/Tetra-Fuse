@@ -1,0 +1,4 @@
+configuration,test_norm_score,mean_member_quality,quality_percentile,member_diversity,diversity_percentile,members
+Tetra-Fuse (selected on validation alone),0.85392285589654,0.5624740297296689,79.76190476190477,0.23286616322842868,28.57142857142857,MAP·STL + CheMeleon·STL + D-MPNN·MTL + GraphMVP·STL + MoLFormer·MTL
+Test-label optimum among the 252,0.8839549548196165,0.5992197610242723,98.4126984126984,0.22240594097008537,14.285714285714285,MAP·STL + CheMeleon·MTL + CheMeleon·STL + D-MPNN·MTL + MoLFormer·MTL
+Mean of the 252,0.7980455797423813,0.5226288446307243,50.0,0.24789457876847218,50.0,

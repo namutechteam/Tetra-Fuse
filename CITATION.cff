@@ -1,6 +1,6 @@
 cff-version: 1.2.0
 message: "If you use this software or the accompanying data, please cite it as below."
-title: "Tetra-Fuse: Late Fusion Preserves Task-Specific Strengths of Heterogeneous Molecular Encoders for ADMET Prediction"
+title: "A Quality-Diversity Opposition Bounds Multi-Encoder Ensembles for ADMET Property Prediction"
 authors:
   - family-names: An
     given-names: Taekyeong
