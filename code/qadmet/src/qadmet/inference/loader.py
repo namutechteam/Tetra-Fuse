@@ -120,11 +120,26 @@ def _chdir(path: str | Path | None):
 
 def load_member(member: str, task: str, seed: int, *, weights_root: str | Path,
                 recipes_root: str | Path, repo_root: str | Path | None = None,
-                device: str = "cpu") -> LoadedMember:
+                device: str = "cpu",
+                skeleton_cache: dict | None = None) -> LoadedMember:
     """Rebuild one (member, task, seed) model with its exported PEFT weights.
 
     `repo_root` is where the pretrained backbones live under `data/weights/`
     (i.e. the qadmet checkout). Pass it when running from elsewhere.
+
+    `skeleton_cache` is an optional caller-owned dict that lets consecutive seeds of
+    the same (member, task) reuse one freshly built module instead of rebuilding it
+    — the build re-reads the frozen pretrained backbone from disk every time, while
+    the seed only lives in the PEFT overlay, which is re-applied on every call. All
+    five exported seeds carry the identical key set, so the overlay fully determines
+    the trained weights and a reused module is numerically indistinguishable from a
+    rebuilt one.
+
+    The cache holds **one** entry and the returned `LoadedMember` wraps the cached
+    module itself, not a copy. Two `LoadedMember` objects for the same (member, task)
+    must therefore not be used at the same time: the second call overwrites the first
+    one's weights in place. Pass `skeleton_cache=None` (the default) when seeds are
+    held concurrently.
     """
     if member not in MEMBER_RECIPES:
         raise KeyError(f"unknown member {member!r}; expected one of {list(MEMBER_RECIPES)}")
@@ -143,7 +158,11 @@ def load_member(member: str, task: str, seed: int, *, weights_root: str | Path,
 
     # --- build the module the same way the runner did -----------------------
     # Inside _chdir so the recipes' relative backbone paths resolve.
-    if is_mtl:
+    cache_key = (member, task, str(device))
+    cached = skeleton_cache.get(cache_key) if skeleton_cache is not None else None
+    if cached is not None:
+        model, ordered, task_index = cached
+    elif is_mtl:
         from qadmet.runners.train import _build_lit_module
 
         tr = spec.trainer
@@ -172,6 +191,12 @@ def load_member(member: str, task: str, seed: int, *, weights_root: str | Path,
             )
         ordered = [task]
         task_index = 0
+
+    if skeleton_cache is not None and cached is None:
+        # One entry only: predict_smiles() loops seeds innermost, so a single slot
+        # already absorbs every repeat while keeping memory bounded.
+        skeleton_cache.clear()
+        skeleton_cache[cache_key] = (model, ordered, task_index)
 
     # --- overlay the trained (PEFT) weights ---------------------------------
     sub = "_multitask" if is_mtl else task

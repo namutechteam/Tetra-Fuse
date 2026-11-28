@@ -209,6 +209,9 @@ def predict_smiles(smiles: list[str], *, weights_root: str | Path,
         tokens = _tokens_parquet(smiles, tmpdir / "molformer_tokens.parquet")
 
     rows = []
+    # Reused across the seed loop below: rebuilding a member re-reads its frozen
+    # pretrained backbone from disk, which is identical for every seed.
+    skeleton_cache: dict = {}
     for task in tasks:
         per_member = {}
         for member in members:
@@ -216,7 +219,7 @@ def predict_smiles(smiles: list[str], *, weights_root: str | Path,
             for seed in seeds:
                 lm = load_member(member, task, seed, weights_root=weights_root,
                                  recipes_root=recipes_root, repo_root=repo_root,
-                                 device=device)
+                                 device=device, skeleton_cache=skeleton_cache)
                 vals.append(_predict_one(lm, smiles, recipes_root=Path(recipes_root),
                                          repo_root=Path(repo_root),
                                          tokens_parquet=tokens, batch_size=batch_size))
