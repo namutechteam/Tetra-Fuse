@@ -48,6 +48,20 @@ from .registry import BACKBONES
 
 logger = logging.getLogger(__name__)
 
+# The GraphMVP pretrained file is re-read for every (task, seed) module that gets
+# built, so an unfiltered notice about that file would be printed dozens of times
+# in a single run. The message describes the checkpoint, not the run, so each
+# distinct text is reported once per process.
+_WARNED_ONCE: set[str] = set()
+
+
+def _warn_once(message: str, *args: object) -> None:
+    text = message % args if args else message
+    if text in _WARNED_ONCE:
+        return
+    _WARNED_ONCE.add(text)
+    logger.warning("%s", text)
+
 
 @BACKBONES.register("graphmvp")
 class GraphMVPBackbone(nn.Module):
@@ -137,14 +151,16 @@ class GraphMVPBackbone(nn.Module):
             ]
             missing, unexpected = gin.load_state_dict(filtered, strict=False)
             if shape_skipped:
-                logger.warning(
-                    "GraphMVP GIN weights: %d keys skipped due to shape mismatch (random init): %s",
+                _warn_once(
+                    "GraphMVP GIN weights: %d keys skipped due to shape mismatch "
+                    "(random init, then overwritten by the exported PEFT state_dict "
+                    "if it carries them): %s",
                     len(shape_skipped), shape_skipped[:4],
                 )
             if missing:
-                logger.warning("GraphMVP GIN weights missing keys: %s", missing[:8])
+                _warn_once("GraphMVP GIN weights missing keys: %s", missing[:8])
             if unexpected:
-                logger.warning("GraphMVP GIN weights unexpected keys: %s", unexpected[:8])
+                _warn_once("GraphMVP GIN weights unexpected keys: %s", unexpected[:8])
         else:
             logger.info("GraphMVP checkpoint_path=None — random-init smoke mode")
 
