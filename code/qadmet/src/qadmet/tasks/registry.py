@@ -21,6 +21,13 @@ class Task:
         type: "classification" | "regression".
         metric: metric key passed to TDC group.evaluate_many() (e.g. "mae", "auroc").
         log_transform: if True, apply ``np.log1p`` before training (used for heavy-tailed regression).
+        unit: physical unit of the label, as the prediction is returned. Empty when unknown.
+            This is the single source of truth for the ``unit`` column of
+            ``qadmet.inference.predict_smiles``; a prediction printed without it
+            cannot be read (-4.4 is 4e-5 cm/s for Caco2, not 4.4 cm/s). Note it
+            describes the label *as trained on*, which is not always TDC's own
+            table: TDC lists Caco2_Wang as "cm/s", but every one of its 910
+            labels is negative, so the values are log10(cm/s).
         notes: free-form notes.
     """
 
@@ -28,6 +35,7 @@ class Task:
     type: str
     metric: str
     log_transform: bool = False
+    unit: str = ""
     notes: str = ""
 
     def __post_init__(self) -> None:

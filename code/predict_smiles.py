@@ -18,14 +18,18 @@ OUTPUT
 ------
 One row per (molecule, endpoint):
 
-    smiles,task,task_type,tetrafuse,mtl_dmpnn,mtl_molformer,stl_chemeleon,stl_graphmvp,stl_map
+    smiles,task,task_type,unit,tetrafuse,mtl_dmpnn,mtl_molformer,stl_chemeleon,stl_graphmvp,stl_map
 
 `tetrafuse` is the k=5 uniform-mean ensemble — the model reported in the paper.
 The five member columns are each member's own seed-averaged prediction, kept so
 an unexpected ensemble value can be traced to the member behind it.
 
-Regression endpoints are returned in their original units (the target scaler and
-any log1p transform are inverted); classification endpoints are probabilities.
+`unit` states what every number in that row is in, because several endpoints are
+on a log scale and are misread without it: Caco2_Wang -4.4 means 4e-5 cm/s, not
+4.4 cm/s. Regression endpoints come back on the scale their labels were on (the
+target scaler and any log1p transform are inverted); classification endpoints
+are probabilities. The units live in the task registry
+(`qadmet.tasks.registry.Task.unit`) and are not restated anywhere else.
 """
 from __future__ import annotations
 

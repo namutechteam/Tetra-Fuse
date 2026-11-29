@@ -197,10 +197,15 @@ def predict_smiles(smiles: list[str], *, weights_root: str | Path,
 
     Returns a long DataFrame with one row per (smiles, task): the uniform-mean
     ensemble value plus each member's own seed-averaged value, so a surprising
-    ensemble number can be traced to the member that produced it.
+    ensemble number can be traced to the member that produced it. The ``unit``
+    column carries the unit every value in that row is in.
     """
-    names, types, _ = _task_meta()
+    names, types, task_set = _task_meta()
     type_map = dict(zip(names, types))
+    # Units come from the task registry, which is their only definition, rather
+    # than from a second table here. A prediction is unreadable without one:
+    # Caco2_Wang -4.4 is 4e-5 cm/s, not 4.4 cm/s.
+    unit_map = {t.name: t.unit for t in task_set.get_tasks()}
     tasks = list(tasks) if tasks else names
 
     tmpdir = Path(tempfile.mkdtemp(prefix="tetrafuse_infer_"))
@@ -228,7 +233,7 @@ def predict_smiles(smiles: list[str], *, weights_root: str | Path,
         ens = np.mean([per_member[m] for m in members], axis=0)
         for i, smi in enumerate(smiles):
             row = dict(smiles=smi, task=task, task_type=type_map[task],
-                       tetrafuse=float(ens[i]))
+                       unit=unit_map.get(task, ""), tetrafuse=float(ens[i]))
             for m in members:
                 row[m] = float(per_member[m][i])
             rows.append(row)

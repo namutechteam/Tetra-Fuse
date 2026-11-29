@@ -17,34 +17,36 @@ from qadmet.tasks.registry import Task, TaskSet, register_task, register_task_se
 # ---------------------------------------------------------------------------- classification tasks
 
 _CLASSIFICATION = [
-    Task("HIA_Hou", "classification", "auroc"),
-    Task("Pgp_Broccatelli", "classification", "auroc"),
-    Task("Bioavailability_Ma", "classification", "auroc"),
-    Task("BBB_Martins", "classification", "auroc"),
-    Task("CYP2C9_Veith", "classification", "auprc"),
-    Task("CYP2D6_Veith", "classification", "auprc"),
-    Task("CYP3A4_Veith", "classification", "auprc"),
-    Task("CYP2C9_Substrate_CarbonMangels", "classification", "auprc"),
-    Task("CYP2D6_Substrate_CarbonMangels", "classification", "auprc"),
-    Task("CYP3A4_Substrate_CarbonMangels", "classification", "auroc"),
-    Task("hERG", "classification", "auroc"),
-    Task("AMES", "classification", "auroc"),
-    Task("DILI", "classification", "auroc"),
+    Task("HIA_Hou", "classification", "auroc", unit="probability"),
+    Task("Pgp_Broccatelli", "classification", "auroc", unit="probability"),
+    Task("Bioavailability_Ma", "classification", "auroc", unit="probability"),
+    Task("BBB_Martins", "classification", "auroc", unit="probability"),
+    Task("CYP2C9_Veith", "classification", "auprc", unit="probability"),
+    Task("CYP2D6_Veith", "classification", "auprc", unit="probability"),
+    Task("CYP3A4_Veith", "classification", "auprc", unit="probability"),
+    Task("CYP2C9_Substrate_CarbonMangels", "classification", "auprc", unit="probability"),
+    Task("CYP2D6_Substrate_CarbonMangels", "classification", "auprc", unit="probability"),
+    Task("CYP3A4_Substrate_CarbonMangels", "classification", "auroc", unit="probability"),
+    Task("hERG", "classification", "auroc", unit="probability"),
+    Task("AMES", "classification", "auroc", unit="probability"),
+    Task("DILI", "classification", "auroc", unit="probability"),
 ]
 
 # ---------------------------------------------------------------------------- regression tasks
 
 _REGRESSION = [
-    Task("Caco2_Wang", "regression", "mae"),
-    Task("Lipophilicity_AstraZeneca", "regression", "mae"),
-    Task("Solubility_AqSolDB", "regression", "mae"),
-    Task("PPBR_AZ", "regression", "mae"),
+    Task("Caco2_Wang", "regression", "mae", unit="log10(cm/s)"),  # see registry.Task.unit
+    Task("Lipophilicity_AstraZeneca", "regression", "mae", unit="log-ratio (logD7.4)"),
+    Task("Solubility_AqSolDB", "regression", "mae", unit="log mol/L"),
+    Task("PPBR_AZ", "regression", "mae", unit="% bound"),
     # The 4 PK parameters below have heavy-tailed distributions -> log1p transform.
-    Task("VDss_Lombardo", "regression", "spearman", log_transform=True),
-    Task("Half_Life_Obach", "regression", "spearman", log_transform=True),
-    Task("Clearance_Hepatocyte_AZ", "regression", "spearman", log_transform=True),
-    Task("Clearance_Microsome_AZ", "regression", "spearman", log_transform=True),
-    Task("LD50_Zhu", "regression", "mae"),
+    Task("VDss_Lombardo", "regression", "spearman", log_transform=True, unit="L/kg"),
+    Task("Half_Life_Obach", "regression", "spearman", log_transform=True, unit="hr"),
+    Task("Clearance_Hepatocyte_AZ", "regression", "spearman", log_transform=True,
+         unit="uL/min/10^6 cells"),
+    Task("Clearance_Microsome_AZ", "regression", "spearman", log_transform=True,
+         unit="mL/min/g"),
+    Task("LD50_Zhu", "regression", "mae", unit="log(1/(mol/kg))"),
 ]
 
 for _t in _CLASSIFICATION + _REGRESSION:
