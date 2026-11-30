@@ -10,7 +10,7 @@ reproducibility.
 - ``mean`` / ``std`` = mean and standard deviation of the per-seed metric (sklearn metric)
 - ``ensemble_mean`` / ``ensemble_median`` = metric computed after averaging/taking the median of predictions across seeds
   (legacy "Step 1 new" prediction-level ensemble)
-- ``n_seeds`` / ``n_test`` = diagnostics (number of seeds, size of the ensemble SMILES intersection)
+- ``n_seeds`` / ``n_test`` = diagnostics (number of seeds, number of test rows shared by all seeds)
 
 NaN masking, sigmoid, etc. are already applied by the new train/stack runners (classification
 is probabilities, regression is unscaled original units). This module applies no further transformation.
@@ -66,6 +66,17 @@ def _resolve_tasks(predictions: pd.DataFrame, task_set: str | None) -> list[str]
     return [t for t in seen if t in TASK_REGISTRY._items]  # type: ignore[attr-defined]
 
 
+def _same_label(a: float, b: float) -> bool:
+    """Whether two y_true values agree, counting NaN as equal to NaN.
+
+    Polaris hides its test labels, so y_true is NaN on every one of its test rows; a
+    plain ``==`` would report each of them as a disagreement between seeds.
+    """
+    if np.isnan(a) and np.isnan(b):
+        return True
+    return bool(a == b)
+
+
 def per_task_metric_df(
     predictions: pd.DataFrame,
     *,
@@ -82,9 +93,10 @@ def per_task_metric_df(
         — column layout matches the legacy phase result CSV (plus two diagnostic columns).
 
     Note:
-        If several rows share the same (seed, task, smiles), the last value is kept (groupby last).
-        Even if the SMILES set differs across seeds, the prediction-level ensemble is averaged only over the SMILES intersection
-        (same as the legacy code, which assumed identical folds and therefore always matching sets).
+        Every test row is scored. ``rid`` -- the repeat index of a SMILES within one seed --
+        is part of the row key, so a molecule measured more than once contributes each of
+        its labels instead of one of them. The prediction-level ensemble is averaged over
+        the rows shared by all seeds, and ``n_test`` reports how many that is.
     """
     rows: list[dict] = []
     tasks = _resolve_tasks(predictions, task_set)
@@ -104,32 +116,50 @@ def per_task_metric_df(
 
         seed_ids = sorted(sub["seed"].unique())
         per_seed_score: list[float] = []
-        # Accumulate (seed -> y_pred) per SMILES. Assumes y_true is identical across seeds.
-        y_true_by_smi: dict[str, float] = {}
-        seed_pred_by_smi: dict[int, dict[str, float]] = {s: {} for s in seed_ids}
+        # One entry per test row, keyed by (smiles, rid).
+        #
+        # ``rid`` numbers the repeats of a SMILES inside a single seed, which keeps every
+        # test row instead of collapsing a molecule to one of its measurements. PPBR_AZ is
+        # the case that forces this: its 559 test rows hold only 343 distinct SMILES,
+        # because the AZ assay was run in five species, and those repeats carry *different*
+        # labels. Deduplicating scored 343 rows against one arbitrarily chosen species and
+        # made the number depend on row order, so it matched neither the TDC leaderboard nor
+        # the published tables. Same row key as repro/engine.py, so the scoring paths agree.
+        y_true_by_row: dict[tuple[str, int], float] = {}
+        seed_pred_by_row: dict[int, dict[tuple[str, int], float]] = {s: {} for s in seed_ids}
 
         for s in seed_ids:
             seed_sub = sub[sub["seed"] == s]
-            # If (seed, smiles) is duplicated, keep the last row.
-            seed_sub = seed_sub.drop_duplicates(subset=["smiles"], keep="last")
+            # cumcount numbers rows in the order they appear, so rid pairs a repeat with
+            # the same repeat in every other seed only as long as the prediction writer
+            # emits test rows in a fixed order. The y_true guard below is what notices
+            # when it does not.
+            rids = seed_sub.groupby("smiles").cumcount()
             yt = seed_sub["y_true"].to_numpy()
             yp = seed_sub["y_pred"].to_numpy()
             score = compute_metric(metric, yt, yp)
             if np.isfinite(score):
                 per_seed_score.append(float(score))
-            for smi, t, p in zip(seed_sub["smiles"], yt, yp):
-                y_true_by_smi.setdefault(smi, float(t))
-                seed_pred_by_smi[s][smi] = float(p)
+            for key, t, p in zip(zip(seed_sub["smiles"], rids), yt, yp):
+                first = y_true_by_row.setdefault(key, float(t))
+                if not _same_label(first, float(t)):
+                    raise ValueError(
+                        f"task {task_name!r}: test row {key!r} carries y_true {first} on an "
+                        f"earlier seed but {float(t)} on seed {s}. The seeds disagree on row "
+                        f"order, so averaging their predictions would mix different "
+                        f"measurements. Fix the prediction writer, not this scorer."
+                    )
+                seed_pred_by_row[s][key] = float(p)
 
-        # Ensemble only the SMILES shared by all seeds.
-        common = sorted(set.intersection(*(set(d) for d in seed_pred_by_smi.values()))) \
-            if seed_pred_by_smi else []
+        # Ensemble only the test rows shared by all seeds.
+        common = sorted(set.intersection(*(set(d) for d in seed_pred_by_row.values()))) \
+            if seed_pred_by_row else []
         if common:
             stack = np.stack([
-                np.array([seed_pred_by_smi[s][smi] for smi in common], dtype=np.float64)
+                np.array([seed_pred_by_row[s][k] for k in common], dtype=np.float64)
                 for s in seed_ids
             ])
-            yt_common = np.array([y_true_by_smi[smi] for smi in common], dtype=np.float64)
+            yt_common = np.array([y_true_by_row[k] for k in common], dtype=np.float64)
             ens_mean = compute_metric(metric, yt_common, stack.mean(axis=0))
             ens_med = compute_metric(metric, yt_common, np.median(stack, axis=0))
         else:
