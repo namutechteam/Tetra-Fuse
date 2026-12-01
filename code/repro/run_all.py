@@ -6,9 +6,14 @@
     python -m repro.run_all --verify        # regression-test published values
     python -m repro.run_all --no-cache      # rebuild the derived panels
 
-Outputs go to ``figures/`` and ``tables/`` at the repository root. The only
-inputs are the files in ``data/recompute_data`` and ``data/polaris_external``;
-nothing here needs a GPU, network access or a trained checkpoint.
+Outputs go to ``figures/`` and ``tables/`` at the repository root. ``tables/``
+holds exactly the tables the paper prints (1-4 and S1-S5); the analyses that the
+revision moved into Notes S1-S4 and Figure S4 are written to
+``tables/notes_si/`` so their numbers can still be checked against a file.
+
+The only inputs are the files in ``data/recompute_data`` and
+``data/polaris_external``; nothing here needs a GPU, network access or a
+trained checkpoint.
 """
 
 from __future__ import annotations
@@ -62,9 +67,12 @@ def main(argv=None) -> int:
         for name in tables_si.build_all(tabdir):
             print(f"  {tabdir / (name + '.csv')}")
         from . import posthoc
-        print("writing the post-hoc member analyses of Note S1 ...")
-        for name in posthoc.build_all(tabdir):
-            print(f"  {tabdir / (name + '.csv')}")
+        # Leave-one-out and Shapley member attributions are not printed in the
+        # revision, so they belong with the other note-supporting analyses.
+        print("writing the post-hoc member analyses ...")
+        notedir = tabdir / "notes_si"
+        for name in posthoc.build_all(notedir):
+            print(f"  {notedir / (name + '.csv')}")
 
     if do_figures:
         from . import figures

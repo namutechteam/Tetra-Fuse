@@ -21,65 +21,125 @@ from . import tables_si as S
 
 
 def _checks():
+    """(label, recomputed, published, tolerance) for every number in the paper.
+
+    Labels name the revised numbering. Several quantities moved out of a
+    numbered table and into a Note or Figure S4 in the revision; the label says
+    where each one is printed now, so a failure points at a place in the paper
+    rather than at a table that no longer exists.
+    """
     panel = P.build()
     k5 = S.k5_frame()
-    t4 = T.table4(panel)
-    s8 = S.s8()
-    s12 = S.s12(k5)
-    s13 = S.s13()
+    t2 = T.table2(panel)
+    t3 = T.table3(k5)
+    design = S.note_design_comparisons()
+    accounting = S.note_score_accounting(k5)
+    measures = S.note_diversity_measures()["diversity_measures"]
+    effects = S.note_design_factor_effects(panel)
+    excl = S.note_exclusion_correlations(panel).set_index("population")
+    sweep = S.s3().set_index("k")
     u = M.distinctiveness()
     q = pd.Series({m: E.mean_score([m]) for m in E.MODELS})
 
+    # --- Section 2.1 and Table 1
     yield "Tetra-Fuse test norm_score", E.mean_score(E.TETRA_FUSE), 0.854, 5e-4
     yield "all ten models test norm_score", E.mean_score(E.MODELS), 0.837, 5e-4
-    yield "CheMeleon.STL test norm_score", E.mean_score(["stl_chemeleon"]), 0.6331, 5e-5
-    yield "D-MPNN.STL test norm_score", E.mean_score(["stl_dmpnn"]), 0.2098, 5e-5
-    yield "MAP.STL validation (combined)", (
+    yield "Table 1 CheMeleon.STL norm_score", E.mean_score(["stl_chemeleon"]), 0.6331, 5e-5
+    yield "Table 1 D-MPNN.STL norm_score", E.mean_score(["stl_dmpnn"]), 0.2098, 5e-5
+    yield "Table 1 CheMeleon.STL distinctiveness", u["stl_chemeleon"], 0.236, 5e-4
+    yield "Table 1 D-MPNN.STL distinctiveness", u["stl_dmpnn"], 0.318, 5e-4
+    yield "Note S3 MAP.STL validation (combined)", (
         E.mean_score(["stl_map"], "val") + E.mean_score(["stl_map"], "val", "seedavg")
     ), 1.4239, 5e-5
-    yield "Fig 4a base-level quality-distinctiveness r", (
-        pearsonr(u.to_numpy(), q.loc[u.index].to_numpy()).statistic), -0.95, 5e-3
-    yield "Fig 4b combination-level r", (
-        pearsonr(k5.quality, k5.diversity).statistic), -0.91, 5e-3
+
+    # --- Section 2.3, Figure 4
+    yield "Figure 4a base-level quality-distinctiveness r", (
+        pearsonr(u.to_numpy(), q.loc[u.index].to_numpy()).statistic), -0.952, 5e-4
+    yield "Figure 4b combination-level r", (
+        pearsonr(k5.quality, k5.diversity).statistic), -0.908, 5e-4
+    for k, want in ((2, -0.732), (3, -0.836), (4, -0.882), (5, -0.908)):
+        yield (f"Section 2.3 size-{k} quality-diversity r",
+               excl.pearson_r[f"subsets of size {k}"], want, 5e-4)
+    yield "Section 2.3 r excluding D-MPNN.STL", (
+        excl.pearson_r["base models, D-MPNN.STL excluded"]), -0.83, 5e-3
+    yield "Section 2.3 r excluding both D-MPNN variants", (
+        excl.pearson_r["base models, both D-MPNN variants excluded"]), -0.85, 5e-3
+    yield "Section 2.3 size-5 r excluding D-MPNN.STL", (
+        excl.pearson_r["subsets of size 5, D-MPNN.STL excluded"]), -0.72, 5e-3
     # The three values below pin the duplicate-SMILES convention documented in
     # ``measures._cells``: duplicate rows stay separate everywhere. Averaging
     # them first gives 0.231 and 0.315 instead, so either of the first two
     # catches a change of convention. The correlations above cannot do this job
     # -- both conventions round to -0.95.
-    yield "Table S12 Tetra-Fuse diversity", (
-        M.diversity(E.TETRA_FUSE)), 0.233, 5e-4
-    yield "Table S13 D-MPNN.STL prediction uniqueness", (
-        u["stl_dmpnn"]), 0.318, 5e-4
-    yield "Table S13 D-MPNN.STL residual uniqueness", (
+    yield "Figure S3 Tetra-Fuse diversity", M.diversity(E.TETRA_FUSE), 0.233, 5e-4
+    yield "Note S4 D-MPNN.STL prediction uniqueness", u["stl_dmpnn"], 0.318, 5e-4
+    yield "Note S4 D-MPNN.STL residual uniqueness", (
         M.distinctiveness(kind="resid")["stl_dmpnn"]), 0.173, 5e-4
-    yield "Table 4 row 1 quality coef", t4.quality_coef[0], 0.976, 5e-4
-    yield "Table 4 row 1 diversity coef", t4.diversity_coef[0], 0.379, 5e-4
-    yield "Table 4 row 1 best-member coef", t4.best_member_coef[0], 0.092, 5e-4
-    yield "Table 4 row 2 quality coef", t4.quality_coef[1], 1.068, 5e-4
-    yield "Table 4 row 3 diversity coef", t4.diversity_coef[2], 0.596, 5e-4
-    yield "Table 4 row 4 diversity coef", t4.diversity_coef[3], 0.650, 5e-4
-    yield "Table S11(a) two-term R^2", S.s11a(panel).r_squared[0], 0.787, 5e-4
-    yield "Table S11(a) augmented R^2", S.s11a(panel).r_squared[1], 0.823, 1e-3
-    yield "Table S12 Tetra-Fuse quality percentile", (
-        s12.quality_percentile[0]), 80.0, 0.5
-    yield "Table S12 Tetra-Fuse diversity percentile", (
-        s12.diversity_percentile[0]), 29.0, 0.5
-    yield "Table S12 oracle test norm_score", s12.test_norm_score[1], 0.884, 5e-4
-    yield "Table S13 primary-measure r", (
-        s13["tableS13_measures"].base_level_quality_uniqueness_r[0]), -0.95, 5e-3
-    yield "Table S13 residual-measure r (matched)", (
-        s13["tableS13_measures"].base_level_quality_uniqueness_r[1]), -0.556, 5e-4
-    yield "Table S13 rank correlation of the two measures", (
-        s13["tableS13_measures"].attrs["rank_correlation_between_measures"]), 0.67, 5e-3
-    yield "Table S14(a) two-term R^2", S.s14a(k5).r_squared[0], 0.927, 5e-4
-    yield "Table S14(c) test partial correlation", (
-        S.s14c().partial_correlation[1]), 0.73, 5e-3
-    yield "Table S9 across-task mean norm_score", (
-        S.s9().norm_score.iloc[-1]), 0.854, 5e-4
-    yield "Table 3 Polaris mean Pearson r", T.table3().attrs["mean_r"], 0.819, 5e-4
 
-    for i, (_, r) in enumerate(s8.iterrows(), start=1):
-        yield f"Table S8 row {i} delta", r.delta, r.published_delta, 5e-4
+    # --- Section 2.4 and Table 2
+    yield "Table 2 row 1 quality coef", t2.quality_coef[0], 0.976, 5e-4
+    yield "Table 2 row 1 diversity coef", t2.diversity_coef[0], 0.379, 5e-4
+    yield "Table 2 row 1 best-member coef", t2.best_member_coef[0], 0.092, 5e-4
+    yield "Table 2 row 2 quality coef", t2.quality_coef[1], 1.068, 5e-4
+    yield "Table 2 row 2 diversity coef", t2.diversity_coef[1], 0.441, 5e-4
+    yield "Table 2 row 3 quality coef", t2.quality_coef[2], 0.922, 5e-4
+    yield "Table 2 row 3 diversity coef", t2.diversity_coef[2], 0.596, 5e-4
+    yield "Section 2.4 endpoints with a positive diversity coef", (
+        float(S.note_endpoint_diversity_coefficients(panel).attrs["n_positive"])
+    ), 19.0, 0.5
+    yield "Note S4 two-term R^2", S.note_design_factor_fit(panel).r_squared[0], 0.787, 5e-4
+    yield "Note S4 augmented R^2", S.note_design_factor_fit(panel).r_squared[1], 0.822, 1e-3
+    yield "Note S4 paradigm-mixing coefficient", (
+        float(effects.set_index("design_factor").partial_effect["paradigm mixing"])
+    ), 0.031, 5e-4
+    yield "Note S4 MAP coefficient", (
+        float(effects.set_index("design_factor")
+              .partial_effect["feature-level fusion (MAP present)"])
+    ), -0.004, 5e-4
+
+    # --- Section 2.5 and Table 3
+    yield "Table 3 validation base-model r", t3.estimate[0], -0.853, 5e-4
+    yield "Table 3 test base-model r", t3.estimate[1], -0.952, 5e-4
+    yield "Table 3 validation partial correlation", t3.estimate[2], 0.57, 5e-3
+    yield "Table 3 test partial correlation", t3.estimate[3], 0.73, 5e-3
+    yield "Table 3 diversity rank agreement", t3.estimate[4], 0.982, 5e-4
+    for k, want in ((4, 0.0334), (5, 0.0108), (6, 0.0031)):
+        yield (f"Table S3 combined increment at k = {k}",
+               sweep.combined_increment[k], want, 5e-5)
+
+    # --- Section 2.6, Figure S4, Table S1
+    yield "Section 2.6 Tetra-Fuse minus all ten", (
+        E.mean_score(E.TETRA_FUSE) - E.mean_score(E.MODELS)), 0.017, 5e-4
+    yield "Figure S4 Tetra-Fuse quality percentile", (
+        accounting.quality_percentile[0]), 80.0, 0.5
+    yield "Figure S4 Tetra-Fuse diversity percentile", (
+        accounting.diversity_percentile[0]), 29.0, 0.5
+    yield "Figure S4 Tetra-Fuse mean member quality", (
+        accounting.mean_member_quality[0]), 0.562, 5e-4
+    yield "Figure S4 optimum test norm_score", accounting.test_norm_score[1], 0.884, 5e-4
+    yield "Figure S4 optimum mean member quality", (
+        accounting.mean_member_quality[1]), 0.599, 5e-4
+    yield "Figure S4 mean of the 252 ensemble score", (
+        accounting.test_norm_score[2]), 0.798, 5e-4
+    yield "Figure S4 mean subset diversity", accounting.member_diversity[2], 0.248, 5e-4
+    yield "Table S1 across-task mean norm_score", (
+        S.note_tetra_fuse_leaderboard().norm_score.iloc[-1]), 0.854, 5e-4
+
+    # --- Note S4 alternative diversity measure
+    yield "Note S4 primary-measure r", (
+        measures.base_level_quality_uniqueness_r[0]), -0.952, 5e-4
+    yield "Note S4 residual-measure r (matched)", (
+        measures.base_level_quality_uniqueness_r[1]), -0.556, 5e-4
+    yield "Note S4 residual-measure r (seed-averaged)", (
+        measures.base_level_quality_uniqueness_r[2]), -0.696, 5e-4
+    yield "Note S4 rank correlation of the two measures", (
+        measures.attrs["rank_correlation_between_measures"]), 0.67, 5e-3
+
+    # --- Table 4 and Table S2
+    yield "Table 4 Polaris mean Pearson r", T.table4().attrs["mean_r"], 0.819, 5e-4
+
+    for i, (_, r) in enumerate(design.iterrows(), start=1):
+        yield f"Table S2 row {i} delta", r.delta, r.published_delta, 5e-4
 
 
 def run(verbose: bool = True) -> pd.DataFrame:

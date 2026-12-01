@@ -1,0 +1,4 @@
+specification,quality_coef,diversity_coef,predicted_gap
+"Main specification, three terms (Table 4 row 1)",0.9759455599715985,0.37886889989472083,0.03189878040520486
+"D-MPNN.STL-excluded subsets, three terms (Table 4 row 3)",0.9224882754586009,0.5956638901562498,0.027666729610120115
+Observed,,,0.030032098923076456

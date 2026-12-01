@@ -1,4 +1,4 @@
-"""Main-text Figures 2-6 and Supporting Figures S1-S3.
+"""Main-text Figures 2-6 and Supporting Figures S1-S4.
 
 Figure 1 is a hand-drawn schematic of the study design and is shipped as an
 asset; nothing in it is computed. Every other figure is drawn here from the
@@ -85,13 +85,31 @@ def _save(fig, outdir: Path, name: str) -> Path:
 
 # --- Figure 1 (asset) --------------------------------------------------------
 
-def figure1(outdir: Path) -> Path:
-    """Study design. A schematic, copied from the assets directory."""
-    src = ASSETS / "figure1_overview.png"
+def _copy_asset(outdir: Path, asset: str, name: str) -> Path:
     outdir.mkdir(parents=True, exist_ok=True)
-    dst = outdir / "figure1.png"
-    shutil.copyfile(src, dst)
+    dst = outdir / f"{name}.png"
+    shutil.copyfile(ASSETS / asset, dst)
     return dst
+
+
+def figure1(outdir: Path) -> Path:
+    """Study design. A schematic, copied from the assets directory.
+
+    Nothing in it is computed, so it ships as an asset rather than being drawn:
+    a figure the code cannot regenerate should not pretend otherwise. The
+    vector and print masters (SVG, PDF, TIFF) live with the manuscript sources.
+    """
+    return _copy_asset(outdir, "figure1_overview.png", "figure1")
+
+
+def toc_graphic(outdir: Path) -> Path:
+    """Table-of-contents graphic.
+
+    Not a numbered figure and not referenced from the text, but it is part of
+    what was submitted, so it is shipped here rather than left only with the
+    manuscript sources.
+    """
+    return _copy_asset(outdir, "toc_graphic.png", "toc_graphic")
 
 
 # --- Figure 2 ----------------------------------------------------------------
@@ -263,7 +281,7 @@ def figure3(outdir: Path, table: pd.DataFrame | None = None) -> Path:
 def figure4(outdir: Path, k5: pd.DataFrame | None = None) -> Path:
     """Quality and diversity move in opposite directions in this configuration."""
     d = S.k5_frame() if k5 is None else k5
-    s12 = S.s12(d)
+    accounting = S.note_score_accounting(d)
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.2, 4.5))
 
     u = M.distinctiveness()
@@ -294,7 +312,7 @@ def figure4(outdir: Path, k5: pd.DataFrame | None = None) -> Path:
     sc = ax2.scatter(d.quality, d.diversity, c=d.test, cmap="viridis",
                      s=26, alpha=.85, linewidths=0)
     fig.colorbar(sc, ax=ax2, label="ensemble test norm_score")
-    sel, orc = s12.iloc[0], s12.iloc[1]
+    sel, orc = accounting.iloc[0], accounting.iloc[1]
     ax2.plot(sel.mean_member_quality, sel.member_diversity, "*", ms=20,
              color=RED, markeredgecolor="black", markeredgewidth=.7, zorder=5)
     ax2.annotate(f"Tetra-Fuse  {sel.test_norm_score:.3f}\n"
@@ -379,9 +397,9 @@ def figure5(outdir: Path, k5: pd.DataFrame | None = None) -> Path:
 
 # --- Figure 6 ----------------------------------------------------------------
 
-def figure6(outdir: Path, s10: pd.DataFrame | None = None) -> Path:
+def figure6(outdir: Path, frontier: pd.DataFrame | None = None) -> Path:
     """Quality, not diversity, sets the ceiling."""
-    t = S.s10() if s10 is None else s10
+    t = S.note_pass_budget_frontier() if frontier is None else frontier
     fig, ax = plt.subplots(figsize=(7.8, 4.8))
     ax.fill_between(t.budget_passes, t.frontier_test_norm_score,
                     t.oracle_test_norm_score, step="post", color=GREY,
@@ -576,19 +594,73 @@ def figure_s3(outdir: Path) -> Path:
 
 # --- driver ------------------------------------------------------------------
 
+# --- Figure S4 ---------------------------------------------------------------
+
+def figure_s4(outdir: Path, accounting: pd.DataFrame | None = None) -> Path:
+    """Descriptive accounting of three ensemble scores.
+
+    Each bar splits an ensemble score into the mean quality of its members and
+    the gain observed on top of that mean. It is arithmetic, not attribution:
+    the gain is a residual, so calling any part of it "the contribution of
+    diversity" would be reading a cause into a subtraction. The annotations
+    carry the diversity value and the two percentiles precisely because the
+    bars alone would invite that reading -- the optimum scores higher than
+    Tetra-Fuse while being *less* diverse.
+    """
+    d = S.note_score_accounting() if accounting is None else accounting
+    labels = ["Tetra-Fuse\n(validation-selected)",
+              "Test-label optimum\n(retrospective)",
+              "Mean of the 252\nfive-member subsets"]
+    quality = d.mean_member_quality.to_numpy(float)
+    gain = d.test_norm_score.to_numpy(float) - quality
+
+    fig, ax = plt.subplots(figsize=(7.4, 4.6))
+    x = np.arange(len(d))
+    ax.bar(x, quality, width=.56, color=BLUE, label="mean member norm_score")
+    ax.bar(x, gain, width=.56, bottom=quality, color=ORANGE,
+           label="observed ensemble gain")
+
+    for i, (q, g) in enumerate(zip(quality, gain)):
+        ax.text(i, q / 2, f"{q:.3f}", ha="center", va="center",
+                color="white", fontsize=8.5, fontweight="bold")
+        ax.text(i, q + g / 2, f"+{g:.3f}", ha="center", va="center",
+                color="white", fontsize=8.5, fontweight="bold")
+        ax.text(i, q + g + .012, f"{q + g:.3f}", ha="center", va="bottom",
+                fontsize=9.5, fontweight="bold")
+        row = d.iloc[i]
+        ax.text(i, -.055,
+                f"diversity {row.member_diversity:.3f}\n"
+                f"quality pct {row.quality_percentile:.0f} / "
+                f"diversity pct {row.diversity_percentile:.0f}",
+                ha="center", va="top", fontsize=7.6, color=GREY)
+
+    ax.set_xticks(x)
+    ax.set_xticklabels(labels, fontsize=8.4)
+    ax.tick_params(axis="x", pad=34)
+    ax.set_ylabel("test norm_score")
+    ax.set_ylim(0, max(quality + gain) * 1.14)
+    ax.legend(loc="upper left", frameon=False)
+    ax.set_title("Mean member quality and the gain observed on top of it",
+                 loc="left")
+    return _save(fig, outdir, "figureS4")
+
+
 def build_all(outdir: Path | None = None) -> dict:
     """Draw every figure and return {name: path}."""
     outdir = Path(outdir) if outdir else E.FIGURES
     k5 = S.k5_frame()
-    s10 = S.s10()
+    frontier = S.note_pass_budget_frontier()
+    accounting = S.note_score_accounting(k5)
     return {
         "figure1": figure1(outdir),
         "figure2": figure2(outdir),
         "figure3": figure3(outdir),
         "figure4": figure4(outdir, k5),
         "figure5": figure5(outdir, k5),
-        "figure6": figure6(outdir, s10),
+        "figure6": figure6(outdir, frontier),
         "figureS1": figure_s1(outdir),
         "figureS2": figure_s2(outdir),
         "figureS3": figure_s3(outdir),
+        "figureS4": figure_s4(outdir, accounting),
+        "toc_graphic": toc_graphic(outdir),
     }

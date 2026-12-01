@@ -1,11 +1,11 @@
-Item,Prior work,This work
-late fusion > intermediate fusion,Established (12),Used as starting point (Section 3.3)
-Adding modalities improves performance on average,Established (12),Same direction; adding is conditional (Section 3.3)
-Sacrificing quality for diversity harms ensemble,Established (15),Premise assumed; quantified (Section 3.5)
-Quality-diversity decomposition,"Established (13,14,17)",Empirically checked transfer to mixed leaderboard metric (Section 3.6)
-Diversity-accuracy diagnostic scatter plot,Established (16),Quantitative answer for this domain (Section 4.3)
-Most decorrelated model is weakest,Observed (12),"Quantified: base r = -0.95, combination r = -0.91 (Section 3.5)"
-Other models within the same modality may also be complementary,Observed (12),Systematic test with STL/MTL pairs (Section 3.3)
-Matched-size controlled comparison of design factors,,"11 contrasts, two reproduction axes (Section 3.3)"
-Opposition assessed on validation alone,,"Validation r = -0.85, test -0.95 (Section 3.7)"
-Cost (encoder forward passes) accounting and deployable frontier,,"7 vs 14 passes, non-monotonic frontier (Section 3.7)"
+base_model,norm_score,prediction_distinctiveness,per_task_wins,encoder_forward_passes
+CheMeleon·STL,0.6331340234535724,0.2362195349202637,2.0,1
+MAP·MTL,0.6172810307208804,0.22111050126263843,3.0,3
+D-MPNN·MTL,0.6046659306997653,0.2403100937378071,7.0,1
+MAP·STL,0.6044566753213371,0.22231424610458506,3.0,3
+CheMeleon·MTL,0.5997610020166411,0.2380814810916837,2.0,1
+MoLFormer·MTL,0.5540811736300459,0.23468851825828785,2.0,1
+GraphMVP·MTL,0.5244573582919448,0.2534694194261591,1.0,1
+MoLFormer·STL,0.4626633669866752,0.2464483802575841,0.0,1
+GraphMVP·STL,0.4160323455436237,0.2684003219421086,1.0,1
+D-MPNN·STL,0.20975553964275767,0.31790329068360457,0.0,1

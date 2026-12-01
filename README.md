@@ -52,9 +52,9 @@ bash reproduce.sh                   # one command, writes figures/ and tables/
 still needed. Since the shipped `data/recompute_data/` already contains the 10
 prediction parquets, the leaderboards, and `all1023.csv`, it skips training and the
 subset sweep and goes straight to the figures and tables — no GPU, no network.
-The first run takes about 9 minutes, most of it spent deriving the regression
+The first run takes about 7 minutes, most of it spent deriving the regression
 panel and the 252 five-member combinations; these are cached under
-`code/repro/_cache/`, so later runs take about 3 minutes. `bash reproduce.sh -h`
+`code/repro/_cache/`, so later runs take about 2 to 3 minutes. `bash reproduce.sh -h`
 lists the flags for forcing a stage
 (`--figures-only`, `--sweep`, `--train`).
 
@@ -80,19 +80,24 @@ the published values:
 |---|---|
 | `repro/engine.py` | `norm_score` (fraction of archived leaderboard entries **strictly** beaten; ties do not count), the matched-seed and seed-averaged tracks, the per-molecule prediction table, the 1,023-subset sweep |
 | `repro/measures.py` | diversity (dimensionless, `1 − mean pairwise correlation`, matrices averaged **arithmetically** over the 21 × 5 cells), distinctiveness, mean member quality, and ambiguity (in norm_score units) — diversity and ambiguity are kept strictly apart |
-| `repro/panel.py` | the 627 × 21 = 13,167-row regression panel and the four Table 4 specifications, with task-clustered standard errors |
+| `repro/panel.py` | the 627 × 21 = 13,167-row regression panel and the Table 2 specifications, with task-clustered standard errors |
 | `repro/contrasts.py` | the eleven matched-size controlled comparisons, both replication axes, and `verify_selection()`, which re-derives every validation-selected baseline from validation data |
-| `repro/tables.py`, `repro/tables_si.py` | Tables 1–4 and S1–S14 |
-| `repro/figures.py` | Figures 1–6 and S1–S3 |
-| `repro/posthoc.py` | the post-hoc member analyses of Note S1: leave-one-out, exact Shapley over all 32 coalitions, and validation-to-test rank reliability over all 1,023 subsets |
-| `repro/verify.py` | 33 regression checks of the values printed in the paper |
-| `repro/assets/` | the three editorial items that are a reading rather than a computation: Table 1, Table S4 and Table S5, plus the Figure 1 schematic |
+| `repro/tables.py`, `repro/tables_si.py` | Tables 1–4 and S1–S5, plus the analyses that Notes S1–S4 and Figure S4 quote |
+| `repro/figures.py` | Figures 1–6, S1–S4, and the table-of-contents graphic |
+| `repro/posthoc.py` | post-hoc member analyses not printed in the revision: leave-one-out, exact Shapley over all 32 coalitions, and validation-to-test rank reliability over all 1,023 subsets |
+| `repro/verify.py` | 64 regression checks of the values printed in the paper |
+| `repro/assets/` | the items that are a reading or a drawing rather than a computation: the Table S5 settings, the source-dataset sizes and task provenance, the Polaris endpoint metadata, the dropped positioning table of the earlier draft, and the Figure 1 and TOC artwork |
 
-`--verify` is the quickest way to confirm a clone is sound. It recomputes 33 published
-values — the base-model scores, Tetra-Fuse at 0.854 and the all-ten ensemble at 0.837,
-every coefficient and interval in Table 4, the nested R² of Table S11, the percentiles
-of Table S12, both correlations of Table S13, the Polaris mean r, and all eleven Δ
-values of Table S8 — and prints each against the number in the paper.
+`--verify` is the quickest way to confirm a clone is sound. It recomputes 64 published
+values — the base-model scores and distinctiveness of Table 1, Tetra-Fuse at 0.854 and
+the all-ten ensemble at 0.837, every coefficient in Table 2, all five rows of Table 3,
+the quality–diversity correlations of Section 2.3 including the exclusion checks, the
+stopping increments of Table S3, the percentiles and score accounting behind Figure S4,
+the nested R² and both diversity measures of Note S4, the Polaris mean r, and all eleven
+Δ values of Table S2 — and prints each against the number in the paper.
+
+Four published values are not recomputed exactly; `verification/reproduction_notes.md`
+lists them and says why. None of them changes a conclusion.
 
 ### What gets produced
 
@@ -104,14 +109,20 @@ values of Table S8 — and prints each against the number in the paper.
 | Figure 4 | The opposition: distinctiveness vs quality for the 10 base models (r = −0.95) and quality vs diversity for the 252 five-member combinations (r = −0.91) |
 | Figure 5 | Where the score comes from: test score split into mean member quality and ambiguity for three configurations |
 | Figure 6 | Deployable frontier vs inference budget, against the test-label upper bound |
-| Figures S1–S3 | TDC leaderboard breadth vs depth (S1), Polaris standing (S2), full 5 × 5 correlation matrices for predictions and residuals on both tracks (S3) |
-| Tables 1–4 | Positioning vs prior work; the ten base models; Polaris external validation; the two-term regression |
-| Tables S1–S14 | Per-task scores (S1); ensemble-size sweep (S2); validation vs test per model (S3); reproducibility settings (S4); dataset provenance, mechanism groups, Polaris endpoints (S5); baselines and same-encoder controls (S6); paradigm effect per encoder (S7); the eleven comparisons in full (S8); per-task leaderboard standing (S9); frontier by budget (S10); design factors after controlling the two terms (S11); position of the selected configuration (S12); the two diversity measures (S13); supporting statistics for Sections 3.6–3.7 (S14) |
+| Figures S1–S4 | TDC leaderboard breadth vs depth (S1), Polaris standing (S2), full 5 × 5 correlation matrices for predictions and residuals on both tracks (S3), descriptive score accounting for three configurations (S4) |
+| Tables 1–4 | The ten candidate models with their distinctiveness (1); the regression specifications (2); the quality–diversity relationships on validation and test (3); Polaris external evaluation after retraining (4) |
+| Tables S1–S5 | Per-task results for the ten base models and Tetra-Fuse, 21 × 11 rows (S1); the eleven design comparisons in full (S2); the ensemble-size sweep and stopping rule (S3); Tetra-Fuse against single models, the per-task oracle and the same-encoder controls, 12 rows (S4); model settings and training conditions (S5) |
 
-Tables land in `tables/` as one CSV per table, with lettered panels split into their own
-files (`tableS11a.csv`, `tableS11b.csv`, `tableS11c.csv`, and so on). Figures land in
-`figures/` as 300-dpi PNG. Three further CSVs, `posthoc_*.csv`, carry the member analyses
-that Note S1 describes but the main text does not report.
+`tables/` holds exactly what the paper prints: `table1.csv`–`table4.csv` and
+`tableS1.csv`–`tableS5.csv`, one CSV per table, with numbers at full precision rather
+than the manuscript's rounding. Figures land in `figures/` as 300-dpi PNG.
+
+The revision folded fourteen SI tables into five and moved the rest into Notes S1–S4 and
+Figure S4. Those analyses still run, and their output goes to `tables/notes_si/` — the
+pass-budget frontier, the design-factor fits, the score accounting behind Figure S4, the
+two diversity measures, the λ sweep, the per-endpoint diversity coefficients, the
+exclusion correlations, and the post-hoc member analyses. A number quoted inside a Note
+can therefore still be checked against a file.
 
 ---
 
@@ -185,9 +196,10 @@ release/
 │   │   ├── ALL1023_GUIDE.md              what all1023.csv contains and how to regenerate it
 │   │   ├── tdc_leaderboard_snapshot.json, task_registry.json, task_metadata.json
 │   │   └── polaris_leaderboard_full.json Polaris public submissions (Figure S1/S2 input)
-│   └── polaris_external/         ← Polaris per-endpoint scores and ranks (Table 3, Table S5c)
-├── figures/                      ← AXIS A output: figure1-6.png, figureS1-S3.png (300 dpi)
-├── tables/                       ← AXIS A output: table1-4.csv, tableS1-S14*.csv
+│   └── polaris_external/         ← Polaris per-endpoint scores and ranks (Table 4 input)
+├── figures/                      ← AXIS A output: figure1-6.png, figureS1-S4.png, toc_graphic.png (300 dpi)
+├── tables/                       ← AXIS A output: table1-4.csv, tableS1-S5.csv (what the paper prints)
+│   └── notes_si/                 ← the analyses Notes S1-S4 and Figure S4 quote
 │
 ├── weights/                      ← AXIS B: released PEFT weights (see its README.md)
 │   ├── README.md                 ← backbone downloads + directory layout + scalers
@@ -195,7 +207,7 @@ release/
 │   ├── target_scalers.json       ← regression scalers      │ layout and checksums are
 │   ├── checkpoint_map.json       ← checkpoint provenance   ┘ readable from a clone
 │   └── tetrafuse/<member>/<task>/seed_<n>/peft.pt   ← 12 GB, from Zenodo (gitignored)
-├── verification/                 ← AXIS B: parity report vs the released predictions
+├── verification/                 ← AXIS B parity report, plus reproduction_notes.md
 │
 └── code/
     ├── TRAINING.md               ← retraining from scratch (GPU): weights, splits, pipeline
@@ -208,14 +220,14 @@ release/
     ├── repro/                    ← AXIS A: the reproduction package (python -m repro.run_all)
     │   ├── engine.py             ← norm_score, the two scoring tracks, predictions, 1,023-subset sweep
     │   ├── measures.py           ← diversity, distinctiveness, quality, ambiguity
-    │   ├── panel.py              ← the 13,167-row regression panel and the Table 4 specifications
+    │   ├── panel.py              ← the 13,167-row regression panel and the Table 2 specifications
     │   ├── contrasts.py          ← the eleven matched-size controlled comparisons
-    │   ├── tables.py tables_si.py← Tables 1-4 and S1-S14
-    │   ├── figures.py            ← Figures 1-6 and S1-S3
-    │   ├── posthoc.py            ← Note S1: leave-one-out, Shapley, validation-to-test reliability
-    │   ├── verify.py             ← 33 regression checks against the published values
+    │   ├── tables.py tables_si.py← Tables 1-4 and S1-S5, plus the note-supporting analyses
+    │   ├── figures.py            ← Figures 1-6, S1-S4, and the TOC graphic
+    │   ├── posthoc.py            ← leave-one-out, Shapley, validation-to-test reliability (not printed)
+    │   ├── verify.py             ← 64 regression checks against the published values
     │   ├── run_all.py            ← the driver
-    │   ├── assets/               ← Table 1, S4, S5 (editorial) + the Figure 1 schematic
+    │   ├── assets/               ← editorial inputs + the Figure 1 and TOC artwork
     │   └── _cache/               ← derived panels, rebuilt by --no-cache (gitignored)
     ├── make_all1023.py           ← regenerate all1023.csv from the prediction parquets
     ├── make_tdc_submission.py    ← build TDC leaderboard submission scores

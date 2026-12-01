@@ -11,7 +11,8 @@
 #
 #   * If data/recompute_data/all1023.csv AND the 10 predictions/leaderboards
 #     are present  ->  it SKIPS training and the sweep, and only runs
-#     the reproduction package (figures + tables).  No GPU, no network, ~3 min.
+#     the reproduction package (figures + tables).  No GPU, no network, ~7 min
+#     on a fresh clone and ~2 min once the derived panels are cached.
 #
 #   * If the 10 predictions are present but all1023.csv is missing/stale
 #     ->  it regenerates all1023.csv from the predictions (make_all1023.py,
@@ -164,7 +165,7 @@ if [ "$MODE" = "sweep" ]; then
 fi
 
 # --- STAGE 3: figures + tables ------------------------------------------------
-say "STAGE 3/4 — regenerate figures + tables (CPU only, ~3 min)"
+say "STAGE 3/4 — regenerate figures + tables (CPU only, ~7 min cold / ~2 min cached)"
 have_predictions || { echo "ERROR: inputs missing under $DATA. See the header of this script."; exit 1; }
 have_sweep       || { echo "ERROR: $DATA/all1023.csv missing. Run 'bash reproduce.sh --sweep'."; exit 1; }
 ( cd code && $PYBIN -m repro.run_all )
@@ -174,5 +175,6 @@ say "re-check the published values"
 # --- STAGE 4: report ---------------------------------------------------------
 say "STAGE 4/4 — done"
 echo "Figures written to:  figures/    ($(ls figures/*.png 2>/dev/null | wc -l | tr -d ' ') PNG)"
-echo "Tables written to:   tables/     ($(ls tables/*.csv 2>/dev/null | wc -l | tr -d ' ') CSV)"
+echo "Tables written to:   tables/     ($(ls tables/*.csv 2>/dev/null | wc -l | tr -d ' ') CSV, what the paper prints)"
+echo "                     tables/notes_si/ ($(ls tables/notes_si/*.csv 2>/dev/null | wc -l | tr -d ' ') CSV, quoted inside Notes S1-S4 and Figure S4)"
 echo "All figures and tables in the paper have been regenerated from $DATA/."

@@ -1,0 +1,9 @@
+population,n,pearson_r,ci_low,ci_high
+"base models, all ten base models",10,-0.951556067105438,-0.9887798879245856,-0.8030671575730111
+"base models, D-MPNN.STL excluded",9,-0.8257310035535622,-0.9621972962433535,-0.3578481939180322
+"base models, both D-MPNN variants excluded",8,-0.8506711220563092,-0.9724273965751431,-0.36448967327090437
+subsets of size 2,45,-0.7315215531837986,,
+subsets of size 3,120,-0.8356649770067217,,
+subsets of size 4,210,-0.8816848045489414,,
+subsets of size 5,252,-0.9077415360905966,,
+"subsets of size 5, D-MPNN.STL excluded",126,-0.7199714133835385,,
