@@ -22,6 +22,16 @@ What reproduces:
 | endpoints with a positive coefficient | 19 of 21 | **19 of 21** |
 | the two negative endpoints | PPBR_AZ, BBB_Martins | **PPBR_AZ, BBB_Martins** |
 
+Those two rows together mean every one of the 21 signs agrees, because the
+paper describes 19 of them by sign alone. The two magnitudes below are the only
+per-endpoint numbers it prints, so they are the only ones there are to check.
+All 21 recomputed coefficients, with their intervals and a column naming the
+two published values, are in `tables/notes_si/endpoint_diversity_coefficients.csv`.
+
+One caveat the paper does not state: of the 19 positive coefficients, 18 have a
+95% interval above zero, while HIA_Hou (+0.165, −0.042 to +0.373, p = 0.12)
+does not. Its sign is positive but it is not distinguishable from zero.
+
 What does not:
 
 | endpoint | published | recomputed |

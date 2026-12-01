@@ -703,17 +703,30 @@ def note_validation_opposition() -> pd.DataFrame:
 # before, which is the only reason they are grouped separately: a number in the
 # paper that nothing recomputes is a number nobody can check.
 
+#: The only two per-endpoint magnitudes the manuscript prints (Section 2.4).
+#: The other 19 endpoints are described there by sign alone, so there is no
+#: published number to compare them against. Both printed values differ from
+#: what this module recomputes; ``verification/reproduction_notes.md`` records
+#: the four specifications that were tried and the size of each gap.
+MANUSCRIPT_ENDPOINT_COEFS = {"PPBR_AZ": -0.175, "BBB_Martins": -1.957}
+
+
 def note_endpoint_diversity_coefficients(panel: pd.DataFrame | None = None) -> pd.DataFrame:
-    """Diversity coefficient fitted separately within each endpoint.
+    """Diversity coefficient fitted separately within each endpoint, all 21 rows.
 
-    Section 2.4 reports the sign of this coefficient for all 21 endpoints. The
-    specification is the primary one with the endpoint fixed effects removed,
-    because inside a single endpoint they are constant; member-count effects
-    are kept.
+    Section 2.4 reports the sign of this coefficient for all 21 endpoints and
+    prints a magnitude for two of them. The specification is the primary one
+    with the endpoint fixed effects removed, because inside a single endpoint
+    they are constant; member-count effects are kept.
 
-    The *count* of positive coefficients and the identity of the two negative
-    endpoints reproduce. Their published magnitudes do not: see
-    ``verification/reproduction_notes.md``.
+    All 21 signs reproduce: 19 are positive, and the two negative ones are
+    exactly the two the manuscript names. The two printed magnitudes do not
+    reproduce, and they are the only published per-endpoint numbers there are
+    to check -- see ``verification/reproduction_notes.md``.
+
+    Rows are ordered from the most negative coefficient upwards so the two
+    exceptions sit at the top, next to the manuscript values they are meant to
+    be read against.
     """
     import statsmodels.formula.api as smf
 
@@ -727,15 +740,28 @@ def note_endpoint_diversity_coefficients(panel: pd.DataFrame | None = None) -> p
         g = g.assign(k_cat=g.k.astype(str))
         fit = smf.ols("ens ~ quality + best + diversity + k_cat", data=g).fit()
         ci = fit.conf_int()
+        coef = float(fit.params["diversity"])
+        pval = float(fit.pvalues["diversity"])
         rows.append({"task": task,
-                     "diversity_coef": fit.params["diversity"],
+                     "diversity_coef": coef,
                      "ci_low": ci.loc["diversity", 0],
                      "ci_high": ci.loc["diversity", 1],
-                     "p": fit.pvalues["diversity"],
-                     "n_obs": int(fit.nobs)})
-    out = pd.DataFrame(rows)
+                     "p": pval,
+                     "n_obs": int(fit.nobs),
+                     "sign": "positive" if coef > 0 else "negative",
+                     "ci_excludes_zero": bool(ci.loc["diversity", 0] > 0
+                                              or ci.loc["diversity", 1] < 0),
+                     "manuscript_value": MANUSCRIPT_ENDPOINT_COEFS.get(task, np.nan)})
+    out = (pd.DataFrame(rows)
+             .sort_values("diversity_coef", ignore_index=True))
+    out["reproduces"] = np.where(
+        out.manuscript_value.isna(), "no published magnitude to check",
+        np.where((out.diversity_coef - out.manuscript_value).abs() < 5e-3,
+                 "yes", "sign only"))
     out.attrs["n_positive"] = int((out.diversity_coef > 0).sum())
+    out.attrs["n_negative"] = int((out.diversity_coef < 0).sum())
     out.attrs["n_tasks"] = len(out)
+    out.attrs["n_published_magnitudes"] = len(MANUSCRIPT_ENDPOINT_COEFS)
     return out
 
 
